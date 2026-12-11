@@ -35,13 +35,16 @@ class MediaStore
     }
 
     /**
-     * Presigned PUT URL. The headers returned MUST be sent by the browser unchanged (they are part of the signature).
+     * Presigned PUT URL (R2 presigned URLs work on the S3 endpoint only, never on a custom domain). The browser should send the returned headers (Content-Type becomes the object's stored type).
      *
      * @return array{url:string,headers:array<string,string>}
      */
     public function presignPut(string $key, string $contentType, int $size, \DateTimeInterface $expires): array
     {
-        $r = $this->disk()->temporaryUploadUrl($key, $expires, ['ContentType' => $contentType, 'ContentLength' => $size]);
+        // The SDK signs only the Host header, which R2 accepts. Content-Type and size are therefore not part of the
+        // signature: both are re-checked against the init plan when the browser calls complete (a mismatching object
+        // is deleted there, and sniffing decides the real type).
+        $r = $this->disk()->temporaryUploadUrl($key, $expires, ['ContentType' => $contentType]);
 
         return ['url' => $r['url'], 'headers' => ['Content-Type' => $contentType]];
     }

@@ -47,4 +47,13 @@ class DeployConfigTest extends FeatureTestCase
         $disk->assertExists($fresh);
         $disk->assertExists($kept->path);
     }
+
+    public function test_login_and_register_pages_need_no_database(): void
+    {
+        config(['signage.registration' => 'first_user', 'session.driver' => 'cookie', 'cache.default' => 'array']);
+        $queries = 0;
+        \Illuminate\Support\Facades\DB::listen(function () use (&$queries) { $queries++; });
+        $this->get('/login')->assertOk();
+        $this->assertSame(0, $queries, 'GET /login must not query the database');
+    }
 }

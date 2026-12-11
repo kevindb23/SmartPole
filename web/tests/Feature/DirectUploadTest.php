@@ -290,9 +290,10 @@ class DirectUploadTest extends FeatureTestCase
         $this->assertSame(strlen($this->mp4Bytes()), $r->json('files.0.size'));
     }
 
-    public function test_local_multipart_upload_still_works_in_direct_config(): void
+    public function test_multipart_upload_is_refused_in_direct_mode(): void
     {
         $o = $this->owner();
-        $this->actingAs($o)->postJson(route('files.upload'), ['file' => $this->upload('a.mp4', $this->mp4Bytes())])->assertCreated();
+        $this->actingAs($o)->postJson(route('files.upload'), ['file' => $this->upload('a.mp4', $this->mp4Bytes())])->assertStatus(422);
+        $this->assertSame(0, MediaFile::count());
     }
 }

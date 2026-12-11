@@ -76,6 +76,12 @@ class FileController extends Controller
 
         $fail = fn (string $field, string $msg) => response()->json(['message' => $msg, 'errors' => [$field => [$msg]]], 422);
 
+        // Direct mode: bytes go browser -> bucket (files.upload.init/complete). The multipart path needs a local disk
+        // and would also hit the ~4.5 MB request limit on Vercel.
+        if ($this->store->isDirect()) {
+            return $fail('file', 'Direct upload is enabled: use the upload dialog (init and complete).');
+        }
+
         if (! $request->hasFile('file')) {
             return $fail('file', 'No file received (it may exceed the server upload limit).');
         }

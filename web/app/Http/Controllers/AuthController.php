@@ -16,14 +16,15 @@ class AuthController extends Controller
     {
         return match (config('signage.registration')) {
             'closed' => false,
-            'first_user' => ! User::query()->exists(),
+            // No database yet (first deploy before Neon is connected): still render the form; saving will fail loudly.
+            'first_user' => rescue(fn () => ! User::query()->exists(), true, false),
             default => true,
         };
     }
 
     public function showLogin()
     {
-        return view('auth.login', ['canRegister' => self::registrationOpen()]);
+        return view('auth.login', ['canRegister' => config('signage.registration') !== 'closed']); // no DB query on the login page
     }
 
     public function login(Request $request)
