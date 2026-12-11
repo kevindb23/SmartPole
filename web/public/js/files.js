@@ -94,7 +94,127 @@
     items.push(it);
   }
 
+  var initUrl = dlg.getAttribute('data-init-url');
+  var completeUrl = dlg.getAttribute('data-complete-url');
+
+  function errText(xhr, fallback) {
+    var msg = fallback;
+    try {
+      var j = JSON.parse(xhr.responseText);
+      if (j.errors) { msg = Object.keys(j.errors).map(function (k) { return j.errors[k].join(' '); }).join(' '); }
+      else if (j.message) { msg = j.message; }
+    } catch (x) { /* keep default */ }
+    return msg;
+  }
+
+  function postJson(u, body, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', u);
+    xhr.setRequestHeader('X-CSRF-TOKEN', csrf);
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.onload = function () {
+      var j = null;
+      try { j = JSON.parse(xhr.responseText); } catch (x) { /* not json */ }
+      cb(xhr.status >= 200 && xhr.status < 300, j, xhr);
+    };
+    xhr.onerror = function () { cb(false, null, null); };
+    xhr.send(JSON.stringify(body));
+    return xhr;
+  }
+
+  function fail(it, msg) {
+    it.xhr = null; it.bar = null; it.state = 'failed';
+    it.bUp.disabled = false; it.bUp.textContent = 'Retry'; it.bRm.textContent = 'Remove';
+    it.tr.classList.add('invalid');
+    setStatus(it, msg, 'err');
+    refresh();
+  }
+
+  // Duration of a local video/audio file, read in the browser (null if the browser cannot tell).
+  function readDuration(file, kindIsVideo, cb) {
+    var el = document.createElement(kindIsVideo ? 'video' : 'audio');
+    var u = URL.createObjectURL(file), done = false;
+    function end(v) {
+      if (done) { return; }
+      done = true; URL.revokeObjectURL(u); el.removeAttribute('src');
+      cb(isFinite(v) && v > 0 ? v : null);
+    }
+    el.preload = 'metadata';
+    el.onloadedmetadata = function () { end(el.duration); };
+    el.onerror = function () { end(null); };
+    setTimeout(function () { end(null); }, 8000);
+    el.src = u;
+  }
+
+  // Direct mode: ask the server for a presigned PUT URL, PUT the bytes to the bucket, then tell the server to verify.
+  function uploadDirect(it, plan) {
+    it.state = 'uploading';
+    it.bUp.disabled = true;
+    it.bRm.textContent = 'Cancel';
+    var bar = document.createElement('div'); bar.className = 'bar';
+    var inner = document.createElement('span'); inner.style.width = '0%'; bar.appendChild(inner);
+    it.bar = bar;
+    setStatus(it, '0%');
+    var m = /\.([^.]+)$/.exec(it.file.name), ext = m ? m[1].toLowerCase() : '';
+    var isVideo = ext === 'mp4' || ext === 'avi', isAudio = ext === 'mp3' || ext === 'wav';
+    var xhr = new XMLHttpRequest();
+    it.xhr = xhr;
+    xhr.open('PUT', plan.upload_url);
+    Object.keys(plan.headers || {}).forEach(function (h) { xhr.setRequestHeader(h, plan.headers[h]); });
+    xhr.upload.onprogress = function (e) {
+      if (e.lengthComputable) {
+        var p = Math.round(e.loaded / e.total * 99);
+        inner.style.width = p + '%';
+        setStatus(it, p + '%');
+      }
+    };
+    xhr.onload = function () {
+      it.xhr = null;
+      if (xhr.status < 200 || xhr.status >= 300) { fail(it, 'Upload to storage failed (' + xhr.status + ')'); return; }
+      inner.style.width = '100%';
+      setStatus(it, 'Checking file...');
+      function complete(duration) {
+        var body = { token: plan.token };
+        if (duration !== null) { body.duration_sec = duration; }
+        it.xhr = postJson(completeUrl, body, function (ok, j, x) {
+          it.xhr = null; it.bar = null;
+          if (ok) {
+            it.state = 'done'; uploadedAny = true;
+            it.bUp.classList.add('hidden'); it.bRm.textContent = 'Remove';
+            setStatus(it, 'Uploaded', '');
+            refresh();
+          } else {
+            fail(it, x ? errText(x, 'Could not verify the upload (' + x.status + ')') : 'Network error');
+          }
+        });
+      }
+      if (isVideo || isAudio) { readDuration(it.file, isVideo, complete); } else { complete(null); }
+    };
+    xhr.onerror = function () { fail(it, 'Network error (is the storage CORS rule set?)'); };
+    xhr.onabort = function () { it.xhr = null; };
+    xhr.send(it.file);
+    refresh();
+  }
+
   function upload(it) {
+    if (it.state !== 'ready' && it.state !== 'failed') { return; }
+    if (!initUrl) { uploadMultipart(it); return; }
+    it.state = 'checking';
+    it.bUp.disabled = true;
+    setStatus(it, 'Preparing...');
+    it.xhr = postJson(initUrl, { name: it.file.name, size: it.file.size, folder_id: folderId ? parseInt(folderId, 10) : null, content_type: it.file.type || '' },
+      function (ok, j, x) {
+        it.xhr = null;
+        if (!ok) { fail(it, x ? errText(x, 'Upload failed (' + x.status + ')') : 'Network error'); return; }
+        if (j && j.direct) { uploadDirect(it, j); return; }
+        it.state = 'ready';
+        uploadMultipart(it);
+      });
+    refresh();
+  }
+
+  function uploadMultipart(it) {
     if (it.state !== 'ready' && it.state !== 'failed') { return; }
     it.state = 'uploading';
     it.bUp.disabled = true;

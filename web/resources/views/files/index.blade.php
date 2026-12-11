@@ -114,7 +114,7 @@
   </form>
 </dialog>
 
-<dialog id="dlg-upload" class="wide" data-upload-url="{{ route('files.upload') }}" data-folder-id="{{ $fid }}" data-exts='@json($exts)' data-max-bytes="2147483648">
+<dialog id="dlg-upload" class="wide" data-upload-url="{{ route('files.upload') }}" data-init-url="{{ route('files.upload.init') }}" data-complete-url="{{ route('files.upload.complete') }}" data-folder-id="{{ $fid }}" data-exts='@json($exts)' data-max-bytes="2147483648">
   <div class="dlg-head"><h2>Upload files</h2></div>
   <div class="dlg-body">
     <p class="muted">Allowed: {{ implode(', ', $exts) }}. Maximum 2 GB per file. Nothing is sent until you press Upload.</p>

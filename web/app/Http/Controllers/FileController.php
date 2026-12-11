@@ -8,13 +8,17 @@ use App\Models\PlaylistTrack;
 use App\Models\User;
 use App\Services\BroadcastDispatcher;
 use App\Services\FileStorage;
+use App\Services\MediaStore;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class FileController extends Controller
 {
-    public function __construct(private FileStorage $storage, private BroadcastDispatcher $dispatcher)
+    public function __construct(private FileStorage $storage, private BroadcastDispatcher $dispatcher, private MediaStore $store)
     {
     }
 
@@ -203,6 +207,9 @@ class FileController extends Controller
     public function download(Request $request, int $file)
     {
         $file = MediaFile::where('account_id', $request->user()->accountId())->findOrFail($file);
+        if ($this->store->isDirect()) {
+            return $this->redirectToObject($file, false);
+        }
         $path = $this->storage->fullPath($file);
         abort_unless(is_file($path), 404);
 
@@ -212,6 +219,9 @@ class FileController extends Controller
     public function preview(Request $request, int $file)
     {
         $file = MediaFile::where('account_id', $request->user()->accountId())->findOrFail($file);
+        if ($this->store->isDirect()) {
+            return $this->redirectToObject($file, $file->kind !== 'web');
+        }
         $path = $this->storage->fullPath($file);
         abort_unless(is_file($path), 404);
 
@@ -227,6 +237,178 @@ class FileController extends Controller
         ]);
 
         return $response;
+    }
+
+    // ---- direct-to-storage uploads (R2) ----
+
+    /** Step 1: validate the plan, hand out a short-lived presigned PUT URL and a signed token. No DB row yet. */
+    public function uploadInit(Request $request)
+    {
+        if (! $this->store->isDirect()) {
+            return response()->json(['direct' => false]);
+        }
+        $user = $request->user();
+        $account = $user->accountId();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:190'],
+            'size' => ['required', 'integer', 'min:1'],
+            'folder_id' => ['nullable', 'integer'],
+            'content_type' => ['nullable', 'string', 'max:100'],
+        ]);
+        $ext = strtolower(pathinfo($data['name'], PATHINFO_EXTENSION));
+        $kind = $this->storage->kindFor($ext);
+        if (! $kind) {
+            return $this->uploadFail('name', 'This file type is not allowed. Allowed: '.implode(', ', array_merge(...array_values(config('signage.allowed_extensions')))).'.');
+        }
+        if ($data['size'] > (int) config('signage.max_upload_kb') * 1024) {
+            return $this->uploadFail('size', 'The file is larger than the maximum upload size.');
+        }
+        $folderId = null;
+        if (! empty($data['folder_id'])) {
+            $folderId = Folder::where('account_id', $account)->whereKey((int) $data['folder_id'])->value('id');
+            if (! $folderId) {
+                return $this->uploadFail('folder_id', 'Folder not found.');
+            }
+        }
+        if ($this->used($account) + $data['size'] > $this->quota($user)) {
+            return $this->uploadFail('size', 'Not enough storage space left in your quota.');
+        }
+
+        $uuid = (string) Str::uuid();
+        $key = $this->store->key($account, $uuid);
+        $ttl = now()->addMinutes((int) config('signage.upload_url_ttl_minutes'));
+        $put = $this->store->presignPut($key, $this->storage->contentTypeFor($ext), (int) $data['size'], $ttl);
+        $token = Crypt::encryptString(json_encode([
+            'u' => $user->id, 'a' => $account, 'f' => $folderId, 'uuid' => $uuid, 'key' => $key,
+            'name' => $this->storage->cleanName($data['name']), 'ext' => $ext, 'size' => (int) $data['size'],
+            'exp' => $ttl->getTimestamp() + 300,
+        ]));
+
+        return response()->json([
+            'direct' => true, 'upload_url' => $put['url'], 'headers' => $put['headers'],
+            'token' => $token, 'expires_at' => $ttl->toIso8601String(),
+        ]);
+    }
+
+    /** Step 2: the browser finished the PUT. Verify the object for real, then create the row. */
+    public function uploadComplete(Request $request)
+    {
+        if (! $this->store->isDirect()) {
+            return $this->uploadFail('token', 'Direct uploads are not enabled.');
+        }
+        $user = $request->user();
+        $account = $user->accountId();
+        $data = $request->validate(['token' => ['required', 'string'], 'duration_sec' => ['nullable', 'numeric', 'min:0']]);
+        try {
+            $p = json_decode(Crypt::decryptString($data['token']), true, 8, JSON_THROW_ON_ERROR);
+        } catch (DecryptException|\JsonException) {
+            return $this->uploadFail('token', 'The upload token is invalid.');
+        }
+        if (! is_array($p) || ($p['a'] ?? null) !== $account || ($p['u'] ?? null) !== $user->id
+            || ! isset($p['key'], $p['uuid'], $p['ext'], $p['size'], $p['name'])
+            || $p['key'] !== $this->store->key($account, (string) $p['uuid'])) {
+            return $this->uploadFail('token', 'The upload token is invalid.');
+        }
+        if (($p['exp'] ?? 0) < now()->getTimestamp()) {
+            $this->store->delete($p['key']);
+
+            return $this->uploadFail('token', 'The upload took too long and expired. Please upload again.');
+        }
+        // Idempotent: a repeated complete for the same upload returns the same row.
+        if ($existing = MediaFile::where('account_id', $account)->where('uuid', $p['uuid'])->first()) {
+            return response()->json($existing->only(['id', 'uuid', 'name', 'kind', 'mime', 'size', 'duration_sec', 'folder_id']), 200);
+        }
+
+        $key = $p['key'];
+        $reject = function (string $msg) use ($key) {
+            $this->store->delete($key);
+
+            return $this->uploadFail('file', $msg);
+        };
+        try {
+            if (! $this->store->exists($key)) {
+                return $this->uploadFail('file', 'The uploaded file was not found. Please upload again.');
+            }
+            $size = $this->store->size($key);
+            if ($size !== (int) $p['size'] || $size <= 0 || $size > (int) config('signage.max_upload_kb') * 1024) {
+                return $reject('The uploaded file size does not match.');
+            }
+            $ext = $p['ext'];
+            $kind = $this->storage->kindFor($ext);
+            if (! $kind) {
+                return $reject('This file type is not allowed.');
+            }
+            $head = $this->store->readRange($key, 0, 65536);
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($head) ?: '';
+            if (! $this->storage->mimeMatches($ext, $mime)) {
+                return $reject('The file content does not match its extension.');
+            }
+            if ($kind === 'web') {
+                if ($size > (int) config('signage.zip_check_max_bytes')) {
+                    return $reject('Zip archives larger than '.(int) (config('signage.zip_check_max_bytes') / 1048576).' MB cannot be uploaded directly.');
+                }
+                $tmp = $this->store->toTempFile($key);
+                $zip = new \ZipArchive();
+                $ok = $tmp && $zip->open($tmp) === true;
+                $hasIndex = $ok && $zip->locateName('index.html') !== false;
+                if ($ok) {
+                    $zip->close();
+                }
+                if ($tmp) {
+                    @unlink($tmp);
+                }
+                if (! $ok) {
+                    return $reject('The zip archive could not be read.');
+                }
+                if (! $hasIndex) {
+                    return $reject('The zip must contain index.html at its root.');
+                }
+            }
+            $sha = $this->store->sha256($key, $size);
+            $duration = null;
+            if (in_array($kind, ['video', 'audio'], true) && isset($data['duration_sec'])) {
+                $d = (int) ceil((float) $data['duration_sec']);
+                $duration = $d >= 1 && $d <= 86400 ? $d : null;
+            }
+            $folderId = $p['f'] ? Folder::where('account_id', $account)->whereKey((int) $p['f'])->value('id') : null;
+
+            $record = DB::transaction(function () use ($user, $account, $p, $kind, $mime, $ext, $size, $sha, $duration, $folderId) {
+                User::whereKey($account)->lockForUpdate()->first(); // serialise quota checks per account
+                if ($this->used($account) + $size > $this->quota($user)) {
+                    return null;
+                }
+
+                return MediaFile::create([
+                    'uuid' => $p['uuid'], 'account_id' => $account, 'folder_id' => $folderId,
+                    'name' => $p['name'], 'kind' => $kind, 'mime' => $mime, 'extension' => $ext,
+                    'path' => $p['key'], 'size' => $size, 'sha256' => $sha, 'duration_sec' => $duration,
+                ]);
+            });
+            if (! $record) {
+                return $reject('Not enough storage space left in your quota.');
+            }
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $reject('The uploaded file could not be verified.');
+        }
+
+        return response()->json($record->only(['id', 'uuid', 'name', 'kind', 'mime', 'size', 'duration_sec', 'folder_id']), 201);
+    }
+
+    private function uploadFail(string $field, string $msg)
+    {
+        return response()->json(['message' => $msg, 'errors' => [$field => [$msg]]], 422);
+    }
+
+    private function redirectToObject(MediaFile $file, bool $inline)
+    {
+        $url = $this->store->presignGet(
+            $file->path, now()->addMinutes((int) config('signage.download_url_ttl_minutes')),
+            $this->downloadName($file), $inline ? $file->mime : null, $inline,
+        );
+
+        return redirect()->away($url)->withHeaders(['Cache-Control' => 'private, no-store']);
     }
 
     // ---- helpers ----

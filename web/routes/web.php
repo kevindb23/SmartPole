@@ -39,6 +39,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/files', [FileController::class, 'index'])->name('files.index');
     Route::get('/files/picker', [FileController::class, 'picker'])->name('files.picker');            // JSON, used by Add track
     Route::post('/files/upload', [FileController::class, 'upload'])->middleware('perm:files.manage')->name('files.upload'); // JSON, one file per request
+    Route::post('/files/upload/init', [FileController::class, 'uploadInit'])->middleware('perm:files.manage')->name('files.upload.init'); // JSON: presigned PUT (direct mode)
+    Route::post('/files/upload/complete', [FileController::class, 'uploadComplete'])->middleware('perm:files.manage')->name('files.upload.complete'); // JSON: token, duration_sec
     Route::post('/files/folders', [FileController::class, 'storeFolder'])->middleware('perm:files.manage')->name('files.folders.store');
     Route::put('/files/folders/{folder}', [FileController::class, 'updateFolder'])->middleware('perm:files.manage')->name('files.folders.update');
     Route::put('/files/{file}', [FileController::class, 'update'])->middleware('perm:files.manage')->name('files.update'); // rename / move
