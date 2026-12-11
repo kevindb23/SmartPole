@@ -31,4 +31,20 @@ class DeployConfigTest extends FeatureTestCase
             $this->markTestSkipped('A local APK exists.');
         }
     }
+
+    public function test_prune_orphans_removes_only_old_objects_without_a_row(): void
+    {
+        $disk = \Illuminate\Support\Facades\Storage::disk('media');
+        $o = $this->owner();
+        $kept = $this->mediaFile($o);
+        $orphan = $o->id.'/'.\Illuminate\Support\Str::uuid();
+        $fresh = $o->id.'/'.\Illuminate\Support\Str::uuid();
+        $disk->put($orphan, 'x');
+        $disk->put($fresh, 'x');
+        touch($disk->path($orphan), time() - 3 * 86400);
+        $this->artisan('media:prune-orphans', ['--hours' => 24])->assertSuccessful();
+        $disk->assertMissing($orphan);
+        $disk->assertExists($fresh);
+        $disk->assertExists($kept->path);
+    }
 }
