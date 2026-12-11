@@ -17,7 +17,18 @@ return [
     'pair_code_ttl_minutes' => 15,
     'poll_seconds' => 30,
     'pair_poll_seconds' => 4,
-    'storage_disk' => 'media',
+    // Disk for uploaded media: "media" (local, default) or "s3" (Cloudflare R2, direct-to-storage uploads).
+    'storage_disk' => env('MEDIA_DISK', 'media'),
+    // Browser uploads straight to the bucket with presigned URLs. On by default when the media disk is s3.
+    'direct_upload' => filter_var(env('SIGNAGE_DIRECT_UPLOAD', env('MEDIA_DISK', 'media') === 's3'), FILTER_VALIDATE_BOOLEAN),
+    'upload_url_ttl_minutes' => 60,        // presigned PUT (and the signed token) lifetime
+    'download_url_ttl_minutes' => 30,      // presigned GET for dashboard downloads, previews and device media
+    'sha256_max_bytes' => 512 * 1024 * 1024, // direct mode: larger objects get sha256 = null (size is still verified)
+    'zip_check_max_bytes' => 100 * 1024 * 1024, // direct mode: zips above this are rejected (index.html check needs the archive)
+    // Optional: redirect /player/download to an externally hosted APK (Vercel has no persistent disk).
+    'player_apk_url' => env('PLAYER_APK_URL'),
+    // Allow /register only while there is no user (first owner), or never. Default: open (local behaviour).
+    'registration' => env('SIGNAGE_REGISTRATION', 'open'), // open | first_user | closed
     'max_upload_kb' => 2097152, // 2 GB
     'allowed_extensions' => [
         'video' => ['mp4', 'avi'], 'audio' => ['mp3', 'wav'], 'image' => ['jpg', 'jpeg', 'png', 'gif'], 'web' => ['zip'],

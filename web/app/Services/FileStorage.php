@@ -22,6 +22,18 @@ class FileStorage
         'zip' => ['application/zip', 'application/x-zip-compressed'],
     ];
 
+    /** Content type the server tells the browser to use for a direct upload of this extension. */
+    public function contentTypeFor(string $ext): string
+    {
+        return self::MIMES[$ext][0] ?? 'application/octet-stream';
+    }
+
+    /** Does the detected MIME type belong to the extension? */
+    public function mimeMatches(string $ext, string $mime): bool
+    {
+        return in_array($mime, self::MIMES[$ext] ?? [], true);
+    }
+
     public function disk()
     {
         return Storage::disk(config('signage.storage_disk'));
