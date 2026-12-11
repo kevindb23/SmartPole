@@ -1,0 +1,309 @@
+package app.signage.player
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
+import android.view.Gravity
+import android.view.View
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import java.io.ByteArrayInputStream
+import java.io.File
+
+/**
+ * One screen zone. Plays the zone's loopback playlists in order (looping), and interrupts them for advertising
+ * tracks every interval_min minutes. All calls happen on the main thread.
+ */
+class ZoneController(
+    private val ctx: Context,
+    val zone: Zone,
+    private val tz: String,
+    private val host: Playback,
+) {
+    val view = FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK); clipChildren = true }
+
+    private val exo: ExoPlayer = ExoPlayer.Builder(ctx).build()
+    private val playerView = PlayerView(ctx).apply {
+        useController = false
+        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+        setShutterBackgroundColor(Color.BLACK)
+        player = exo
+        visibility = View.GONE
+    }
+    private val image = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
+    private val overlay = FrameLayout(ctx).apply { visibility = View.GONE }
+    private var webView: WebView? = null
+    private var widget: Widget? = null
+
+    private var loop: List<Track> = emptyList()
+    private var idx = -1
+    private var current: Track? = null
+    private var ad: Track? = null
+    private var playing: Track? = null
+    private var savedTrack: Track? = null
+    private var savedOffset = 0L
+    private var startedAt = 0L
+    private var baseOffset = 0L
+    private var endsAt = 0L
+    private var retryAt = 0L
+    private var renderId = 0
+    var active = false
+        private set
+
+    val currentName: String? get() = if (active) playing?.name else null
+
+    init {
+        view.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        view.addView(image, FrameLayout.LayoutParams(-1, -1))
+        view.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        exo.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED && playing != null) onEnded()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                Dbg.log("playback error on '${playing?.name}': ${error.errorCodeName}")
+                endsAt = System.currentTimeMillis()    // skip to the next item on the next tick
+            }
+        })
+    }
+
+    fun setActive(a: Boolean) {
+        if (a == active) return
+        active = a
+        if (a) {
+            loop = emptyList(); idx = -1; current = null; ad = null; retryAt = 0
+        } else {
+            stopRender()
+            playing = null; current = null; ad = null; savedTrack = null
+        }
+    }
+
+    fun applyVolume() {
+        val muted = host.mutedBy != null && host.mutedBy != zone.index
+        exo.volume = if (muted) 0f else 1f
+    }
+
+    private fun file(t: Track): File? = t.uuid?.let { host.files.file(it) }
+
+    private fun eligible(t: Track): Boolean {
+        if (!Sched.within(t.dateFrom, t.dateTo, t.timeFrom, t.timeTo, t.weekdays, tz)) return false
+        if (t.source == "file" && file(t) == null) return false
+        if (t.source == "url" && t.url == null) return false
+        return true
+    }
+
+    private fun buildLoop(): List<Track> = zone.loop.flatMap { p -> if (p.mix) p.tracks.shuffled() else p.tracks }
+
+    fun tick(now: Long) {
+        if (!active) return
+        if (ad == null) {
+            val due = zone.ads.flatMap { it.tracks }.firstOrNull {
+                it.intervalMin > 0 && eligible(it) && now - (host.adLast[it.id] ?: 0L) >= it.intervalMin * 60_000L
+            }
+            if (due != null) { startAd(due, now); return }
+        }
+        if (playing == null) {
+            if (now >= retryAt) next()
+            return
+        }
+        if (endsAt > 0 && now >= endsAt) onEnded()
+    }
+
+    private fun elapsed(now: Long): Long {
+        val p = playing ?: return 0
+        return if (p.type == "video" || p.type == "audio") exo.currentPosition else baseOffset + (now - startedAt)
+    }
+
+    private fun startAd(t: Track, now: Long) {
+        if (current != null && playing === current && t.resume) {
+            savedTrack = current; savedOffset = elapsed(now)
+        } else savedTrack = null
+        stopRender()
+        host.adLast[t.id] = now
+        ad = t
+        host.setMutedBy(if (t.muteOthers) zone.index else null)
+        render(t, 0)
+    }
+
+    private fun onEnded() {
+        if (ad != null) {
+            ad = null
+            host.setMutedBy(null)
+            val s = savedTrack
+            savedTrack = null
+            if (s != null) { current = s; render(s, savedOffset) } else next()
+        } else next()
+    }
+
+    private fun next() {
+        if (loop.isEmpty()) loop = buildLoop()
+        var tries = 0
+        while (loop.isNotEmpty() && tries <= loop.size) {
+            idx++
+            if (idx >= loop.size) { idx = 0; loop = buildLoop(); if (loop.isEmpty()) break }
+            val t = loop[idx]
+            if (eligible(t)) { current = t; render(t, 0); return }
+            tries++
+        }
+        stopRender(); playing = null; current = null
+        retryAt = System.currentTimeMillis() + 2000
+    }
+
+    private fun stopRender() {
+        renderId++
+        exo.stop()
+        exo.clearMediaItems()
+        playerView.visibility = View.GONE
+        image.visibility = View.GONE
+        image.setImageDrawable(null)
+        widget?.cleanup?.invoke(); widget = null
+        overlay.removeAllViews(); overlay.visibility = View.GONE
+        webView?.let { it.visibility = View.GONE; it.loadUrl("about:blank") }
+        endsAt = 0
+    }
+
+    private fun zoneSize(): IntArray {
+        val m = ctx.resources.displayMetrics
+        return intArrayOf(
+            if (view.width > 0) view.width else (m.widthPixels * zone.rect[2] / 100f).toInt(),
+            if (view.height > 0) view.height else (m.heightPixels * zone.rect[3] / 100f).toInt(),
+        )
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun web(): WebView {
+        webView?.let { return it }
+        val root = host.files.webRoot
+        val wv = WebView(ctx)
+        wv.setBackgroundColor(Color.BLACK)
+        wv.settings.apply {
+            javaScriptEnabled = true; domStorageEnabled = true; mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = true; allowFileAccessFromFileURLs = false; allowUniversalAccessFromFileURLs = false
+            allowContentAccess = false
+        }
+        wv.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                val u = r.url
+                if (u.scheme == "file" && u.path?.startsWith(root) != true) {
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return null
+            }
+        }
+        view.addView(wv, FrameLayout.LayoutParams(-1, -1))
+        webView = wv
+        return wv
+    }
+
+    private fun skip() { endsAt = System.currentTimeMillis() + 1 }
+
+    private fun render(t: Track, offset: Long) {
+        val now = System.currentTimeMillis()
+        stopRender()
+        playing = t
+        startedAt = now
+        baseOffset = offset
+        val dur = t.duration * 1000L
+        try {
+            when (t.type) {
+                "video", "audio" -> {
+                    val f = file(t) ?: return skip()
+                    applyVolume()
+                    exo.repeatMode = if (ad == null && zone.ads.isEmpty() && loop.size == 1) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                    exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(f)))
+                    if (offset > 0) exo.seekTo(offset)
+                    exo.prepare()
+                    exo.playWhenReady = true
+                    if (t.type == "video") playerView.visibility = View.VISIBLE
+                    else showText(t.name)
+                }
+                "picture" -> {
+                    val f = file(t) ?: return skip()
+                    endsAt = now + (if (dur > 0) dur else 10_000L) - offset
+                    val id = renderId
+                    val sz = zoneSize()
+                    Thread {
+                        val bmp = decode(f, sz[0], sz[1])
+                        view.post { if (id == renderId && bmp != null) { image.setImageBitmap(bmp); image.visibility = View.VISIBLE } }
+                    }.start()
+                }
+                "web" -> {
+                    endsAt = now + (if (dur > 0) dur else 30_000L) - offset
+                    val wv = web()
+                    wv.visibility = View.VISIBLE
+                    if (t.source == "file") {
+                        val idx = File(host.files.webRootDir, "${t.uuid}/index.html")
+                        if (!idx.isFile) return skip()
+                        wv.loadUrl("file://" + idx.absolutePath)
+                    } else {
+                        val u = t.url ?: return skip()
+                        if (!u.startsWith("http://") && !u.startsWith("https://")) return skip()
+                        wv.loadUrl(u)
+                    }
+                }
+                "youtube" -> {
+                    endsAt = now + (if (dur > 0) dur else 60_000L) - offset
+                    val id = t.url?.let { Regex("(?:v=|youtu\\.be/|embed/|shorts/)([A-Za-z0-9_-]{11})").find(it)?.groupValues?.get(1) }
+                        ?: t.url?.takeIf { it.length == 11 } ?: return skip()
+                    val wv = web()
+                    wv.visibility = View.VISIBLE
+                    wv.loadDataWithBaseURL(
+                        "https://www.youtube.com",
+                        "<html><body style='margin:0;background:#000'><iframe style='position:fixed;left:0;top:0;width:100%;height:100%;border:0' " +
+                            "src='https://www.youtube.com/embed/$id?autoplay=1&controls=0&loop=1&playlist=$id' allow='autoplay; encrypted-media'></iframe></body></html>",
+                        "text/html", "utf-8", null,
+                    )
+                }
+                "widget" -> {
+                    endsAt = now + (if (dur > 0) dur else 3_600_000L) - offset
+                    val sz = zoneSize()
+                    val w = Widgets.build(ctx, t.widgetType, t.widget, sz[0], sz[1])
+                    widget = w
+                    overlay.addView(w.view, FrameLayout.LayoutParams(-1, -1))
+                    overlay.visibility = View.VISIBLE
+                }
+                else -> skip()
+            }
+        } catch (e: Exception) {
+            Dbg.log("render failed for '${t.name}': ${e.message}")
+            skip()
+        }
+    }
+
+    private fun showText(text: String) {
+        overlay.addView(TextView(ctx).apply {
+            this.text = text; setTextColor(Color.WHITE); gravity = Gravity.CENTER; textSize = 24f
+        }, FrameLayout.LayoutParams(-1, -1))
+        overlay.visibility = View.VISIBLE
+    }
+
+    private fun decode(f: File, w: Int, h: Int): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, o)
+        var s = 1
+        while (o.outWidth / (s * 2) >= w.coerceAtLeast(1) && o.outHeight / (s * 2) >= h.coerceAtLeast(1)) s *= 2
+        return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
+    }
+
+    fun release() {
+        active = false
+        stopRender()
+        exo.release()
+        webView?.destroy(); webView = null
+    }
+}

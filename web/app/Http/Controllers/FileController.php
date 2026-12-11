@@ -1,0 +1,321 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Folder;
+use App\Models\MediaFile;
+use App\Models\PlaylistTrack;
+use App\Models\User;
+use App\Services\BroadcastDispatcher;
+use App\Services\FileStorage;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+class FileController extends Controller
+{
+    public function __construct(private FileStorage $storage, private BroadcastDispatcher $dispatcher)
+    {
+    }
+
+    public function index(Request $request)
+    {
+        $account = $request->user()->accountId();
+        $q = trim((string) $request->query('q', ''));
+        $folder = $request->query('folder') ? Folder::where('account_id', $account)->findOrFail((int) $request->query('folder')) : null;
+
+        $folders = Folder::where('account_id', $account)->withCount('files')->orderBy('name');
+        $files = MediaFile::where('account_id', $account)
+            ->withCount('tracks as playlists_used')->orderBy('name');
+
+        if ($q !== '') {
+            $like = '%'.addcslashes($q, '%_\\').'%';
+            $files->where('name', 'like', $like);
+            $folders->where('name', 'like', $like);
+        } else {
+            $folders->where('parent_id', $folder?->id);
+            $files->where('folder_id', $folder?->id);
+        }
+        $files = $files->get();
+        $this->attachDeviceCounts($files);
+
+        return view('files.index', [
+            'folder' => $folder,
+            'breadcrumbs' => $this->breadcrumbs($folder),
+            'folders' => $folders->get(),
+            'files' => $files,
+            'q' => $q,
+            'usage' => ['used' => $this->used($account), 'quota' => $this->quota($request->user())],
+            'allowed' => config('signage.allowed_extensions'),
+            'allFolders' => $this->flatFolders($account),
+        ]);
+    }
+
+    public function picker(Request $request)
+    {
+        $account = $request->user()->accountId();
+        $folder = $request->query('folder') ? Folder::where('account_id', $account)->findOrFail((int) $request->query('folder')) : null;
+
+        return response()->json([
+            'folder' => $folder ? ['id' => $folder->id, 'name' => $folder->name] : null,
+            'breadcrumbs' => $this->breadcrumbs($folder)->map(fn ($f) => ['id' => $f->id, 'name' => $f->name])->values(),
+            'folders' => Folder::where('account_id', $account)->where('parent_id', $folder?->id)->orderBy('name')->get(['id', 'name']),
+            'files' => MediaFile::where('account_id', $account)->where('folder_id', $folder?->id)->orderBy('name')
+                ->get(['id', 'name', 'kind', 'size', 'duration_sec']),
+        ]);
+    }
+
+    public function upload(Request $request)
+    {
+        $user = $request->user();
+        $account = $user->accountId();
+
+        $fail = fn (string $field, string $msg) => response()->json(['message' => $msg, 'errors' => [$field => [$msg]]], 422);
+
+        if (! $request->hasFile('file')) {
+            return $fail('file', 'No file received (it may exceed the server upload limit).');
+        }
+        $file = $request->file('file');
+        if (! $file->isValid()) {
+            return $fail('file', 'The upload failed: '.$file->getErrorMessage());
+        }
+        $folderId = null;
+        if ($request->filled('folder_id')) {
+            $folderId = Folder::where('account_id', $account)->whereKey((int) $request->input('folder_id'))->value('id');
+            if (! $folderId) {
+                return $fail('folder_id', 'Folder not found.');
+            }
+        }
+        if ($file->getSize() > (int) config('signage.max_upload_kb') * 1024) {
+            return $fail('file', 'The file is larger than the maximum upload size.');
+        }
+
+        $info = $this->storage->inspect($file);
+        if (is_string($info)) {
+            return $fail('file', $info);
+        }
+
+        // Quota check and insert under one transaction/lock to limit races.
+        $record = DB::transaction(function () use ($file, $user, $account, $folderId, $info) {
+            if ($this->used($account) + $file->getSize() > $this->quota($user)) {
+                return null;
+            }
+
+            return $this->storage->store($file, $account, $folderId, ...$info);
+        });
+        if (! $record) {
+            return $fail('file', 'Not enough storage space left in your quota.');
+        }
+
+        return response()->json($record->only(['id', 'uuid', 'name', 'kind', 'mime', 'size', 'duration_sec', 'folder_id']), 201);
+    }
+
+    public function storeFolder(Request $request)
+    {
+        $account = $request->user()->accountId();
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'parent_id' => ['nullable', 'integer'],
+        ]);
+        $parent = null;
+        if (! empty($data['parent_id'])) {
+            $parent = Folder::where('account_id', $account)->findOrFail($data['parent_id']);
+        }
+        Folder::create(['account_id' => $account, 'parent_id' => $parent?->id, 'name' => $this->storage->cleanName($data['name'])]);
+
+        return $this->back($parent?->id)->with('status', 'Folder created.');
+    }
+
+    public function updateFolder(Request $request, int $folder)
+    {
+        $account = $request->user()->accountId();
+        $folder = Folder::where('account_id', $account)->findOrFail($folder);
+        $data = $request->validate(['name' => ['required', 'string', 'max:120']]);
+        $folder->update(['name' => $this->storage->cleanName($data['name'])]);
+
+        return $this->back($folder->parent_id)->with('status', 'Folder renamed.');
+    }
+
+    public function update(Request $request, int $file)
+    {
+        $account = $request->user()->accountId();
+        $file = MediaFile::where('account_id', $account)->findOrFail($file);
+        $data = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:190'],
+            'folder_id' => ['nullable', 'integer'],
+        ]);
+        if (array_key_exists('name', $data)) {
+            $file->name = $this->storage->cleanName($data['name']);
+        }
+        if ($request->exists('folder_id')) {
+            $fid = $request->input('folder_id');
+            if ($fid === null || $fid === '' || $fid === '0' || $fid === 0) {
+                $file->folder_id = null;
+            } else {
+                $file->folder_id = Folder::where('account_id', $account)->findOrFail((int) $fid)->id;
+            }
+        }
+        $file->save();
+
+        return $this->back($file->folder_id)->with('status', 'File updated.');
+    }
+
+    public function destroyMany(Request $request)
+    {
+        $account = $request->user()->accountId();
+        $data = $request->validate([
+            'ids' => ['nullable', 'array'], 'ids.*' => ['integer'],
+            'folder_ids' => ['nullable', 'array'], 'folder_ids.*' => ['integer'],
+        ]);
+        $ids = $data['ids'] ?? [];
+        $folderIds = $data['folder_ids'] ?? [];
+        if (! $ids && ! $folderIds) {
+            return back()->with('error', 'Nothing selected.');
+        }
+
+        // Folders: root selection plus all descendants (account scoped).
+        $roots = Folder::where('account_id', $account)->whereIn('id', $folderIds)->get();
+        $allFolderIds = $this->descendantIds($account, $roots->pluck('id')->all());
+        $files = MediaFile::where('account_id', $account)
+            ->where(fn ($q) => $q->whereIn('id', $ids)->orWhereIn('folder_id', $allFolderIds ?: [0]))->get();
+
+        $returnTo = $roots->first()?->parent_id ?? ($files->first()?->folder_id);
+
+        $playlistIds = [];
+        DB::transaction(function () use ($files, $allFolderIds, &$playlistIds) {
+            $fileIds = $files->pluck('id')->all();
+            $playlistIds = PlaylistTrack::whereIn('file_id', $fileIds)->pluck('playlist_id')->unique()->all();
+            PlaylistTrack::whereIn('file_id', $fileIds)->delete();
+            MediaFile::whereIn('id', $fileIds)->delete();
+            Folder::whereIn('id', $allFolderIds)->delete();
+        });
+        foreach ($files as $f) {
+            $this->storage->delete($f);
+        }
+        foreach (\App\Models\Playlist::whereIn('id', $playlistIds)->get() as $p) {
+            $this->dispatcher->playlistChanged($p);
+        }
+
+        return redirect()->route('files.index', array_filter(['folder' => $request->input('current_folder', $returnTo)]))
+            ->with('status', $files->count().' file(s) and '.count($allFolderIds).' folder(s) deleted.');
+    }
+
+    public function download(Request $request, int $file)
+    {
+        $file = MediaFile::where('account_id', $request->user()->accountId())->findOrFail($file);
+        $path = $this->storage->fullPath($file);
+        abort_unless(is_file($path), 404);
+
+        return response()->download($path, $this->downloadName($file), ['X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function preview(Request $request, int $file)
+    {
+        $file = MediaFile::where('account_id', $request->user()->accountId())->findOrFail($file);
+        $path = $this->storage->fullPath($file);
+        abort_unless(is_file($path), 404);
+
+        // Only media types are shown inline, with the stored (verified) MIME type; zips are attachments.
+        if ($file->kind === 'web') {
+            return response()->download($path, $this->downloadName($file), ['X-Content-Type-Options' => 'nosniff']);
+        }
+        $response = response()->file($path, [
+            'Content-Type' => $file->mime,
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+            'Cache-Control' => 'private, max-age=300',
+        ]);
+
+        return $response;
+    }
+
+    // ---- helpers ----
+
+    private function back(?int $folderId)
+    {
+        return redirect()->route('files.index', array_filter(['folder' => $folderId]));
+    }
+
+    private function downloadName(MediaFile $file): string
+    {
+        $name = $file->name;
+        if ($file->extension && ! str_ends_with(strtolower($name), '.'.$file->extension)) {
+            $name .= '.'.$file->extension;
+        }
+
+        return $name;
+    }
+
+    private function used(int $account): int
+    {
+        return (int) MediaFile::where('account_id', $account)->sum('size');
+    }
+
+    private function quota(User $user): int
+    {
+        return (int) $user->account()->quota_bytes;
+    }
+
+    private function breadcrumbs(?Folder $folder)
+    {
+        $crumbs = collect();
+        $guard = 0;
+        while ($folder && $guard++ < 50) {
+            $crumbs->prepend($folder);
+            $folder = $folder->parent;
+        }
+
+        return $crumbs;
+    }
+
+    /** @return array<int> */
+    private function descendantIds(int $account, array $rootIds): array
+    {
+        $all = $rootIds;
+        $frontier = $rootIds;
+        while ($frontier) {
+            $frontier = Folder::where('account_id', $account)->whereIn('parent_id', $frontier)->pluck('id')->all();
+            $frontier = array_diff($frontier, $all);
+            $all = array_merge($all, $frontier);
+        }
+
+        return $all;
+    }
+
+    private function flatFolders(int $account): array
+    {
+        $rows = Folder::where('account_id', $account)->get(['id', 'parent_id', 'name'])->keyBy('id');
+        $out = [];
+        foreach ($rows as $f) {
+            $parts = [$f->name];
+            $p = $f->parent_id;
+            $guard = 0;
+            while ($p && isset($rows[$p]) && $guard++ < 50) {
+                array_unshift($parts, $rows[$p]->name);
+                $p = $rows[$p]->parent_id;
+            }
+            $out[] = ['id' => $f->id, 'name' => implode(' / ', $parts)];
+        }
+        usort($out, fn ($a, $b) => strcasecmp($a['name'], $b['name']));
+
+        return $out;
+    }
+
+    /** Sets devices_count: distinct devices attached to broadcasts that use each file. */
+    private function attachDeviceCounts($files): void
+    {
+        if ($files->isEmpty()) {
+            $files = collect();
+        }
+        $rows = DB::table('playlist_tracks as t')
+            ->join('broadcast_zone_playlists as z', 'z.playlist_id', '=', 't.playlist_id')
+            ->join('broadcast_device as bd', 'bd.broadcast_id', '=', 'z.broadcast_id')
+            ->whereIn('t.file_id', $files->pluck('id'))
+            ->groupBy('t.file_id')
+            ->selectRaw('t.file_id, count(distinct bd.device_id) as c')
+            ->pluck('c', 'file_id');
+        foreach ($files as $f) {
+            $f->setAttribute('devices_count', (int) ($rows[$f->id] ?? 0));
+        }
+    }
+}
