@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).ifEmpty { null }
 
-data class FileSpec(val uuid: String, val size: Long, val sha256: String)
+data class FileSpec(val uuid: String, val size: Long, val sha256: String?)
 
 data class Track(
     val id: Int,
@@ -76,7 +76,7 @@ data class Manifest(
             val fa = o.optJSONArray("files") ?: JSONArray()
             for (i in 0 until fa.length()) {
                 val f = fa.getJSONObject(i)
-                files.add(FileSpec(f.getString("uuid"), f.getLong("size"), f.getString("sha256").lowercase()))
+                files.add(FileSpec(f.getString("uuid"), f.getLong("size"), f.optString("sha256", "").takeIf { it.isNotEmpty() && !f.isNull("sha256") }?.lowercase()))
             }
             return Manifest(o.getString("version"), o.optInt("revision", 0), o.optString("action", "stop"), b?.str("name"), b?.str("layout"), zones, sched, files)
         }

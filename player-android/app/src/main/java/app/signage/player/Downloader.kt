@@ -94,7 +94,7 @@ class Downloader(private val store: Store, private val api: Api) {
                     c.disconnect()
                 }
             }
-            if (part.length() != spec.size || sha256(part) != spec.sha256) {
+            if (part.length() != spec.size || (spec.sha256 != null && sha256(part) != spec.sha256)) {
                 part.delete()
                 throw HashMismatch(spec.uuid)
             }

@@ -7,7 +7,6 @@ use App\Models\Device;
 use App\Models\DeviceCommand;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class DeviceController extends Controller
 {
@@ -154,7 +153,7 @@ class DeviceController extends Controller
         $device = $this->find($request, $device);
         $id = $device->id;
         $device->delete();
-        Storage::disk('local')->deleteDirectory('device-files/'.$id);
+        app(\App\Services\MediaStore::class)->deviceFilesDisk()->deleteDirectory('device-files/'.$id);
 
         return redirect()->route('devices.index')->with('status', 'Device deactivated and removed.');
     }
@@ -167,7 +166,7 @@ class DeviceController extends Controller
             foreach ($devices as $device) {
                 $id = $device->id;
                 $device->delete(); // cascades broadcast_device, tasks, commands; the token then 401s and the player re-registers
-                Storage::disk('local')->deleteDirectory('device-files/'.$id);
+                app(\App\Services\MediaStore::class)->deviceFilesDisk()->deleteDirectory('device-files/'.$id);
             }
         });
 
@@ -189,17 +188,21 @@ class DeviceController extends Controller
         $device = $this->find($request, $device);
         $command = DeviceCommand::where('device_id', $device->id)->findOrFail($command);
         $rel = 'device-files/'.$device->id.'/'.$command->id;
-        $disk = Storage::disk('local');
+        $disk = app(\App\Services\MediaStore::class)->deviceFilesDisk();
         abort_unless($disk->exists($rel), 404);
-        $path = $disk->path($rel);
-        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path) ?: 'application/octet-stream';
+        $body = (string) $disk->get($rel); // screenshots and logs are capped at 10 MB on upload
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($body) ?: 'application/octet-stream';
         $headers = ['X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'; sandbox"];
 
         if (in_array($mime, ['image/png', 'image/jpeg'], true) && $command->type === 'screenshot') {
-            return response()->file($path, $headers + ['Content-Type' => $mime]);
+            return response($body, 200, $headers + ['Content-Type' => $mime]);
         }
 
-        return response()->download($path, $command->type.'-'.$command->id.'.'.($mime === 'text/plain' ? 'txt' : 'bin'), $headers);
+        return response()->streamDownload(
+            fn () => print($body),
+            $command->type.'-'.$command->id.'.'.($mime === 'text/plain' ? 'txt' : 'bin'),
+            $headers + ['Content-Type' => $mime],
+        );
     }
 
     // ---- helpers ----

@@ -9,16 +9,16 @@ use App\Models\DeviceTask;
 use App\Models\MediaFile;
 use App\Services\DeviceRegistry;
 use App\Services\FileStorage;
+use App\Services\MediaStore;
 use App\Services\ManifestBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class DeviceApiController extends Controller
 {
     public const STATES = ['idle', 'waiting_to_play', 'downloading', 'ready_to_play', 'playing', 'error'];
 
-    public function __construct(private DeviceRegistry $registry, private ManifestBuilder $manifests, private FileStorage $storage)
+    public function __construct(private DeviceRegistry $registry, private ManifestBuilder $manifests, private FileStorage $storage, private MediaStore $store)
     {
     }
 
@@ -137,8 +137,22 @@ class DeviceApiController extends Controller
             abort(404);
         }
         $file = MediaFile::where('uuid', $uuid)->where('account_id', $device->account_id)->first();
-        $path = $file ? $this->storage->fullPath($file) : null;
-        abort_unless($path && is_file($path), 404);
+        abort_unless($file, 404);
+
+        if ($this->store->isDirect()) {
+            // Direct mode: authorisation stays here, the bytes come from the bucket (R2 handles Range / If-Range / 206).
+            $size = (int) $file->size;
+            if (preg_match('/^bytes=(\d+)-(\d*)$/i', (string) $request->headers->get('Range'), $m)
+                && $request->isMethod('GET') && (int) $m[1] >= $size && ($m[2] === '' || (int) $m[2] >= (int) $m[1])) {
+                return response('', 416, ['Content-Range' => 'bytes */'.$size, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+            }
+            $url = $this->store->presignGet($file->path, now()->addMinutes((int) config('signage.download_url_ttl_minutes')));
+
+            return redirect()->away($url, 302)->withHeaders(['Cache-Control' => 'private, no-store']);
+        }
+
+        $path = $this->storage->fullPath($file);
+        abort_unless(is_file($path), 404);
 
         // Symfony answers an open-ended range starting at/after EOF ("bytes=N-", N >= size) with a full 200.
         // RFC 9110 and our client contract want 416 so the player discards its .part file.
@@ -181,7 +195,7 @@ class DeviceApiController extends Controller
             if (! in_array($mime, ['image/png', 'image/jpeg', 'text/plain'], true)) {
                 return response()->json(['message' => 'Unsupported file type.', 'errors' => ['file' => ['Unsupported file type.']]], 422);
             }
-            Storage::disk('local')->putFileAs('device-files/'.$device->id, $file, (string) $command->id);
+            $this->store->deviceFilesDisk()->putFileAs('device-files/'.$device->id, $file, (string) $command->id);
         }
 
         $command->update([

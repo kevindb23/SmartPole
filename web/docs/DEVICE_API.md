@@ -65,10 +65,13 @@ Returns what to play (`Cache-Control: no-store`):
   - Advertising playlists: play each track every `interval_min` minutes, interrupting the loopback playlist of the zone; `resume` = continue the interrupted item afterwards; `mute_others` = mute other zones while it plays.
   - `widget`: `{"type":"scrolling_text|clock|compact_clock|weather|compact_weather|digital_board","config":{...}}`. Config keys: scrolling_text `text, speed(slow|normal|fast), font_size, text_color, background_color`; clocks `format(12h|24h), timezone, show_seconds, show_date, text_color, background_color`; weather `city, units(metric|imperial), text_color, background_color`; digital_board `title, lines (newline separated), text_color, background_color`. Missing keys: use defaults.
 - No broadcast playing for this device: `{"version":"<sha256>","revision":0,"action":"stop","broadcast":null,"files":[]}`. Stop playback and delete cached media that is no longer listed.
+- `files[].sha256` may be `null` (very large files uploaded straight to object storage are not hashed). When it is `null`, verify `size` only and do not send `If-Range`.
 - `version` is a content hash: equal version = nothing to do. `revision` is the integer counter that tasks carry (`task.version`) and that you report as `applied_version`.
 
 ### GET /media/{uuid}
-Streams the file. Only files in the device's current playing manifest are served; anything else (including after the broadcast stopped or changed) is `404`. Sends `ETag: "<sha256>"`, `Accept-Ranges: bytes`, `Last-Modified`, `Cache-Control: private, no-store`.
+Streams the file, **or** answers `302` with a `Location` that is a short-lived presigned URL on another host (object storage, e.g. Cloudflare R2). Only files in the device's current playing manifest are served; anything else (including after the broadcast stopped or changed) is `404`. Sends `ETag: "<sha256>"`, `Accept-Ranges: bytes`, `Last-Modified`, `Cache-Control: private, no-store`.
+**Redirect rule (storage-backed deployments).** The `/media` request itself is always authorised with the bearer token. If the answer is `302`/`307`, follow exactly that ONE redirect: send the same `Range` header, do NOT forward the `Authorization` header to the other host, drop `If-Range` (the storage ETag is not the manifest sha256), and never follow a redirect from https to http. The `Location` URL is valid for about 30 minutes: for a resume, call `/media/{uuid}` again instead of reusing it. `404`, `416` and `206` handling below is unchanged and applies to the final response.
+
 **Resumable download rules**
 - Download to `<uuid>.part`. If it exists with N bytes, send `Range: bytes=N-` (and `If-Range: "<sha256>"` using the ETag you saw earlier). `206` = append; `200` = server ignored the range or the file changed: restart from 0. `416` = your offset is past the end: delete the part file and restart.
 - After completion verify `size` and `sha256` from the manifest; on mismatch delete and retry. Only then rename to the final name. Never play a partially downloaded file.
@@ -104,5 +107,5 @@ Command `type`: `screenshot, log, reset_broadcast (drop applied broadcast and re
 - Token is a bearer secret: HTTPS only, private storage, never log it. The server keeps only its SHA-256.
 - The pairing code is short-lived and only identifies the device during activation.
 - Never execute downloaded content as native code; web zips run inside a WebView with file access to their own folder only, JavaScript allowed, no access to the token.
-- Verify `sha256` of every downloaded file.
-- Do not follow redirects to other hosts for `/media` and API calls.
+- Verify `sha256` of every downloaded file (when the manifest gives one).
+- Do not follow redirects to other hosts for API calls. For `/media` follow only the single redirect described above, without the bearer token.

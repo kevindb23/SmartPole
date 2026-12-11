@@ -58,18 +58,37 @@ class Api(private val store: Store) {
         }
     }
 
-    /** Caller must disconnect. The media URL is always built from the configured server, never from the manifest host. */
-    fun openMedia(uuid: String, offset: Long, etag: String): HttpURLConnection {
-        val c = URL(store.baseUrl + "/api/device/media/" + uuid).openConnection() as HttpURLConnection
+    /**
+     * Caller must disconnect. The media URL is always built from the configured server, never from the manifest host.
+     * The server may answer 302 to a presigned storage URL on another host (direct-to-storage deployments). That ONE redirect
+     * is followed by hand: Range is kept, the Authorization header is NOT sent to the other host, and If-Range is dropped
+     * (the storage ETag is not the manifest sha256). A downgrade from https to http is refused.
+     */
+    fun openMedia(uuid: String, offset: Long, etag: String?): HttpURLConnection {
+        val first = URL(store.baseUrl + "/api/device/media/" + uuid)
+        val c = first.openConnection() as HttpURLConnection
         c.connectTimeout = 15000
         c.readTimeout = 30000
         c.instanceFollowRedirects = false
         c.setRequestProperty("Authorization", "Bearer ${store.token}")
         if (offset > 0) {
             c.setRequestProperty("Range", "bytes=$offset-")
-            c.setRequestProperty("If-Range", "\"$etag\"")
+            if (etag != null) c.setRequestProperty("If-Range", "\"$etag\"")
         }
-        return c
+        val code = c.responseCode
+        if (code != 301 && code != 302 && code != 303 && code != 307 && code != 308) return c
+        val loc = c.getHeaderField("Location")
+        c.disconnect()
+        if (loc.isNullOrBlank()) throw ApiException(code, "redirect without Location")
+        val target = URL(first, loc)
+        if (target.protocol != "https" && target.protocol != first.protocol) throw ApiException(code, "redirect to insecure URL refused")
+        if (target.protocol != "http" && target.protocol != "https") throw ApiException(code, "redirect to unsupported URL refused")
+        val c2 = target.openConnection() as HttpURLConnection
+        c2.connectTimeout = 15000
+        c2.readTimeout = 30000
+        c2.instanceFollowRedirects = false
+        if (offset > 0) c2.setRequestProperty("Range", "bytes=$offset-")
+        return c2
     }
 
     private fun read(c: HttpURLConnection): JSONObject {
