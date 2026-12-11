@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+tests
+docs
+node_modules
+storage/logs
+storage/framework/cache
+storage/framework/sessions
+storage/framework/views
+storage/app
+*.sqlite
+*.log
+serve.*.log
+phpunit.xml
+.phpunit.cache
