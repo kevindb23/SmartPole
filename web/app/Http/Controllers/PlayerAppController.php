@@ -37,8 +37,11 @@ class PlayerAppController extends Controller
     }
 
     /** Public on purpose: a TV box browser or the Downloader app cannot sign in. The APK holds no secrets. */
-    public function download(): BinaryFileResponse
+    public function download(): BinaryFileResponse|\Illuminate\Http\RedirectResponse
     {
+        if (! is_file($this->apkPath()) && ($external = config('signage.player_apk_url'))) {
+            return redirect()->away($external); // hosted elsewhere (Vercel has no persistent disk)
+        }
         abort_unless(is_file($this->apkPath()), 404, 'The player APK has not been built yet.');
 
         return response()->download($this->apkPath(), 'signage-player.apk', [

@@ -11,9 +11,19 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    /** SIGNAGE_REGISTRATION: open (default) | first_user (only while there are no users) | closed. */
+    public static function registrationOpen(): bool
+    {
+        return match (config('signage.registration')) {
+            'closed' => false,
+            'first_user' => ! User::query()->exists(),
+            default => true,
+        };
+    }
+
     public function showLogin()
     {
-        return view('auth.login');
+        return view('auth.login', ['canRegister' => self::registrationOpen()]);
     }
 
     public function login(Request $request)
@@ -43,11 +53,15 @@ class AuthController extends Controller
 
     public function showRegister()
     {
+        abort_unless(self::registrationOpen(), 404);
+
         return view('auth.register');
     }
 
     public function register(Request $request)
     {
+        abort_unless(self::registrationOpen(), 404);
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],

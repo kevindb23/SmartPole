@@ -9,5 +9,5 @@
   <label class="check"><input type="checkbox" name="remember" value="1"> Keep me signed in</label>
   <div class="form-actions"><button class="btn" type="submit">Sign in</button></div>
 </form>
-<p style="margin-top:16px">No account? <a href="{{ route('register') }}">Register</a></p>
+@if($canRegister)<p style="margin-top:16px">No account? <a href="{{ route('register') }}">Register</a></p>@endif
 @endsection
