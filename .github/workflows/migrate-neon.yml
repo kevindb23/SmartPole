@@ -1,0 +1,42 @@
+# One-off, manual only: runs `php artisan migrate --force` against the Neon database.
+# Needs the repository secret DATABASE_URL (Settings > Secrets and variables > Actions): the Neon connection string.
+# Never seeds the demo account. Run it from the Actions tab: "Migrate Neon database" > Run workflow.
+name: Migrate Neon database
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type migrate to run the migrations against production'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: ${{ github.event.inputs.confirm == 'migrate' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql, pgsql, mbstring, zip, intl, fileinfo
+      - run: composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader
+      - name: Run migrations
+        env:
+          APP_ENV: production
+          DB_CONNECTION: pgsql
+          DB_SSLMODE: require
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SESSION_DRIVER: array
+          CACHE_STORE: array
+          LOG_CHANNEL: stderr
+        run: |
+          export APP_KEY="$(php artisan key:generate --show)"
+          php artisan migrate --force
+          php artisan migrate:status

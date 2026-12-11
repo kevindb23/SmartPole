@@ -45,3 +45,7 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# Vercel CLI link (never commit)
+.vercel
+!.env.vercel.example
