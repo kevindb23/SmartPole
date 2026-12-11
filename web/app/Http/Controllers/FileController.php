@@ -30,8 +30,8 @@ class FileController extends Controller
 
         if ($q !== '') {
             $like = '%'.addcslashes($q, '%_\\').'%';
-            $files->where('name', 'like', $like);
-            $folders->where('name', 'like', $like);
+            $files->whereLike('name', $like); // case-insensitive on every driver (ILIKE on Postgres)
+            $folders->whereLike('name', $like);
         } else {
             $folders->where('parent_id', $folder?->id);
             $files->where('folder_id', $folder?->id);
