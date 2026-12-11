@@ -1,31 +1,47 @@
-/vendor/
-node_modules/
-npm-debug.log
-yarn-error.log
-
-# Laravel 4 specific
-bootstrap/compiled.php
-app/storage/
-
-# Laravel 5 & Lumen specific
-public/storage
-public/hot
-
-# Laravel 5 & Lumen specific with changed public path
-public_html/storage
-public_html/hot
-
-storage/*.key
+# Laravel web app
+web/vendor/
+web/node_modules/
 .env
-Homestead.yaml
-Homestead.json
-/.vagrant
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-journal
+web/storage/logs/*
+web/storage/framework/cache/*
+web/storage/framework/sessions/*
+web/storage/framework/views/*
+web/storage/app/*
+!web/storage/app/.gitignore
+.phpunit.cache/
 .phpunit.result.cache
-/.phpunit.cache
+web/public/hot
+web/public/storage
 
-/public/build
-/storage/pail
-.env.backup
-.env.production
-.phpactor.json
-auth.json
+# Android player
+player-android/build/
+player-android/app/build/
+player-android/.gradle/
+player-android/.idea/
+player-android/local.properties
+player-android/build.log
+player-android/captures/
+player-android/.cxx/
+.gradle/
+.cxx/
+local.properties
+*.keystore
+*.jks
+
+# Binaries (the release APK is attached to the GitHub release)
+*.apk
+*.aab
+
+# Obsolete
+laravel-overlay/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
