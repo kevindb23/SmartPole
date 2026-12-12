@@ -32,5 +32,13 @@ foreach (['/tmp/bootstrap/cache', '/tmp/storage/framework/views', '/tmp/storage/
     }
 }
 
-// Same bootstrap as public/index.php; the document root is the project root on Vercel.
-require __DIR__.'/../public/index.php';
+// Same bootstrap as public/index.php, inlined on purpose: public/index.php is excluded from the deployment (see .vercelignore),
+// otherwise Vercel would serve it as a static file (content type application/x-httpd-php, i.e. a download).
+define('LARAVEL_START', microtime(true));
+
+require __DIR__.'/../vendor/autoload.php';
+
+/** @var \Illuminate\Foundation\Application $app */
+$app = require_once __DIR__.'/../bootstrap/app.php';
+
+$app->handleRequest(\Illuminate\Http\Request::capture());
