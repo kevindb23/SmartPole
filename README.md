@@ -37,6 +37,7 @@ This README is the complete installation guide for the web app on Linux. For a q
 16. [What was verified](#16-what-was-verified)
 17. [Email setup and verification](#17-email-setup-and-verification)
 18. [Users, roles and account types](#18-users-roles-and-account-types)
+19. [System Update module](#19-system-update-module)
 
 Replace `YOUR_DOMAIN` with your host name and `CHANGE_ME_STRONG_PASSWORD` with a strong password you generate yourself (for example `openssl rand -base64 24`). Every command below that starts with `sudo` is run as a normal user with sudo rights.
 
@@ -87,7 +88,7 @@ sudo add-apt-repository -y ppa:ondrej/php
 sudo apt update
 sudo apt install -y git unzip curl ca-certificates \
   php8.3-cli php8.3-fpm php8.3-common php8.3-mysql php8.3-sqlite3 \
-  php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip \
+  php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-intl \
   mariadb-server nginx          # or: apache2 libapache2-mod-fcgid  (see section 9)
 ```
 
@@ -109,7 +110,7 @@ sudo apt update
 ```bash
 sudo apt install -y git unzip curl \
   php8.3-cli php8.3-fpm php8.3-common php8.3-mysql php8.3-sqlite3 \
-  php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip \
+  php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-intl \
   mariadb-server nginx          # or: apache2
 ```
 
@@ -129,7 +130,7 @@ sudo dnf module enable php:remi-8.3 -y
 
 ```bash
 sudo dnf install -y git unzip curl policycoreutils-python-utils \
-  php-cli php-fpm php-common php-mysqlnd php-pdo php-mbstring php-xml php-curl php-zip \
+  php-cli php-fpm php-common php-mysqlnd php-pdo php-mbstring php-xml php-curl php-zip php-intl \
   mariadb-server nginx          # or: httpd (Apache, see section 9)
 sudo systemctl enable --now php-fpm mariadb
 ```
@@ -163,12 +164,12 @@ sudo setsebool -P httpd_can_network_connect_db 1    # PHP may connect to MySQL/M
 ### Arch Linux
 
 ```bash
-sudo pacman -Syu --needed git unzip curl php php-fpm composer mariadb nginx    # or apache
+sudo pacman -Syu --needed git unzip curl php php-fpm php-intl composer mariadb nginx    # or apache
 sudo mariadb-install-db --user=mysql --basedir=/usr --datadir=/var/lib/mysql
 sudo systemctl enable --now mariadb php-fpm
 ```
 
-Arch builds PHP modules as shared extensions that are not all enabled. Edit `/etc/php/php.ini` and uncomment (remove the leading `;`) these lines: `extension=iconv`, `extension=pdo_mysql`, `extension=pdo_sqlite` (if you use SQLite), `extension=zip`, `extension=curl`, `extension=fileinfo`, `extension=mbstring` is built in. Check with `php -m`. Facts: web user `http`, FPM socket `/run/php-fpm/php-fpm.sock` (check `listen =` in `/etc/php/php-fpm.d/www.conf`), extra ini files in `/etc/php/conf.d/`, service `php-fpm`. Arch has no `sites-available`; put the Nginx server block in `/etc/nginx/conf.d/signage.conf` (and add `include conf.d/*.conf;` inside `http { }` of `/etc/nginx/nginx.conf` if it is missing).
+Arch builds PHP modules as shared extensions that are not all enabled. Edit `/etc/php/php.ini` and uncomment (remove the leading `;`) these lines: `extension=iconv`, `extension=pdo_mysql`, `extension=pdo_sqlite` (if you use SQLite), `extension=zip`, `extension=curl`, `extension=fileinfo`, `extension=intl`, `extension=mbstring` is built in. Check with `php -m`. Facts: web user `http`, FPM socket `/run/php-fpm/php-fpm.sock` (check `listen =` in `/etc/php/php-fpm.d/www.conf`), extra ini files in `/etc/php/conf.d/`, service `php-fpm`. Arch has no `sites-available`; put the Nginx server block in `/etc/nginx/conf.d/signage.conf` (and add `include conf.d/*.conf;` inside `http { }` of `/etc/nginx/nginx.conf` if it is missing).
 
 ### openSUSE Leap
 
@@ -178,7 +179,7 @@ Leap 15.6 ships PHP 8.2, which is too old. Add the PHP development repository to
 sudo zypper addrepo -f https://download.opensuse.org/repositories/devel:languages:php/15.6/devel:languages:php.repo
 sudo zypper --gpg-auto-import-keys refresh
 sudo zypper install -y git unzip curl \
-  php8 php8-fpm php8-mysql php8-sqlite php8-mbstring php8-xmlreader php8-xmlwriter php8-dom php8-curl php8-zip \
+  php8 php8-fpm php8-mysql php8-sqlite php8-mbstring php8-intl php8-xmlreader php8-xmlwriter php8-dom php8-curl php8-zip \
   php8-fileinfo php8-openssl php8-tokenizer php8-ctype php8-iconv php8-pdo \
   mariadb nginx          # or: apache2 apache2-mod_fcgid
 sudo cp /etc/php8/fpm/php-fpm.conf.default /etc/php8/fpm/php-fpm.conf
@@ -303,6 +304,17 @@ QUEUE_CONNECTION=database
 LOG_LEVEL=warning
 SESSION_SECURE_COOKIE=true      # only when the site is served over HTTPS
 ```
+
+**Database lines must be uncommented.** In a fresh `.env` the `DB_*` lines for MySQL, MariaDB and PostgreSQL are commented out (they start with `#`) and `DB_CONNECTION` is `sqlite`. When you use MariaDB, MySQL or PostgreSQL, set `DB_CONNECTION` and remove the `#` in front of `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`, otherwise Laravel keeps using SQLite and ignores your values.
+
+**Plain HTTP installs (no HTTPS yet).** With `APP_ENV=production` the app builds every link and media URL with `https://`, so a site that is only served over `http://` shows broken links and the player cannot download files. For an HTTP-only install (a test server, or a LAN) set these two lines:
+
+```ini
+APP_URL=http://YOUR_SERVER_IP_OR_NAME     # the real address, with http
+SIGNAGE_FORCE_HTTPS=false                 # stop forcing https links
+```
+
+Also leave `SESSION_SECURE_COOKIE` unset or `false`, because a secure cookie is never sent over plain HTTP and sign-in would silently fail. Run `php artisan config:clear` after changing `.env`. Remove `SIGNAGE_FORCE_HTTPS`, set `APP_URL` to the `https://` address and set `SESSION_SECURE_COOKIE=true` once HTTPS works (section 10). Without `SIGNAGE_FORCE_HTTPS` the app forces https only when `APP_ENV=production`.
 
 Never commit `.env` and never share it: it contains `APP_KEY` and the database password.
 
@@ -684,6 +696,8 @@ Remember the first registered account is the administrator: the demo account is 
 
 ## 13. Updating
 
+Administrators can also update from the web page, see [section 19](#19-system-update-module) (`php artisan signage:update`).
+
 Upgrading from v1.0.0 to v1.1.0 only needs the normal steps below. `php artisan migrate` adds the role and verification columns and backfills existing data: the oldest top-level account becomes the administrator, other top-level accounts become owners, existing team members stay members, and **every existing account is marked verified** so nobody is locked out. Configure mail (section 17) before new people register.
 
 ```bash
@@ -876,7 +890,61 @@ cd /var/www/signage/web
 php artisan signage:make-admin admin@YOUR_DOMAIN "Admin Name"    # prompts for the password
 ```
 
+For scripts and installers it also runs without prompts. The password is never written to a log:
+
+```bash
+# the password comes from an environment variable (recommended, it stays out of the process list)
+ADMIN_PW='a long password' php artisan signage:make-admin admin@YOUR_DOMAIN "Admin Name" --password-env=ADMIN_PW
+
+# the password on the command line (visible in the process list while the command runs)
+php artisan signage:make-admin admin@YOUR_DOMAIN "Admin Name" --password='a long password'
+
+# no password given in a non-interactive shell, or --generate: a random 20 character password is printed once
+php artisan signage:make-admin admin@YOUR_DOMAIN "Admin Name" --generate
+```
+
 If the email already belongs to a top-level user, that user is promoted instead.
+
+## 19. System Update module
+
+Administrators can check for new releases and install them from **System update** in the sidebar (Admin group). The installed version is the single line in `web/VERSION` (also available as `config('signage.version')` and shown in the sidebar).
+
+### What the page shows
+
+- Installed version, latest published GitHub release, release name, date, release notes, a link to the release page and the attached files with their sizes. The result is cached for 15 minutes. **Check now** asks GitHub again (once per minute at most). A 5 second timeout and a clear message cover GitHub being unreachable, rate limited (HTTP 403 or 429) or the repository not being found (404). The page never fails when GitHub is down.
+- The last 10 releases, with links to their notes.
+- A preflight checklist (git, clean working tree, branch, Composer, free disk space, writable folders) and a **copy-able list of the manual commands**.
+
+Settings in `.env` (all optional):
+
+```ini
+SIGNAGE_UPDATE_REPO=kevindb23/SmartPole      # owner/name of the GitHub repository with the releases
+SIGNAGE_UPDATE_TOKEN=                        # GitHub token for a private repository or to avoid rate limits (never logged)
+SIGNAGE_COMPOSER_BIN=composer                # path to composer, or to composer.phar
+```
+
+### Updating
+
+From the page: press **Run update** and tick the confirmation. From a shell:
+
+```bash
+cd /var/www/signage/web
+php artisan signage:update --check        # only report installed and latest
+php artisan signage:update                # install the latest release
+php artisan signage:update --to=v1.2.0    # install a specific tag
+php artisan signage:update --force        # skip the branch and clean working tree checks
+php artisan signage:update --no-backup    # skip the database backup
+```
+
+The steps: preflight, database backup into `storage/app/backups` (SQLite file copy, `mysqldump` or `pg_dump`, the last 5 are kept), `php artisan down` with a secret bypass, `git fetch --tags` and `git checkout TAG` (a release zip download is used when the folder is not a git checkout), `composer install --no-dev --optimize-autoloader`, `php artisan migrate --force`, cache refresh, `php artisan up`. If any step fails the previous version is checked out again, the database backup is restored, the site is brought back up and the error is shown. Progress goes to `storage/app/update/status.json` and `update.log`.
+
+### Permissions and limits
+
+- The update needs a shell. The web user (for example `www-data`) must be able to write the application folder (including `vendor/`, `bootstrap/cache/` and the git folder) and run `git` and `composer`. On most servers the application is owned by a deploy user and the web user is read-only. In that case the button explains why it is disabled; run `php artisan signage:update` as the deploy user, or the manual commands, instead.
+- The button is also unavailable when `proc_open` or `shell_exec` are disabled in PHP, or the folder is not a git checkout.
+- The working tree must be clean and on `main` (or a tag checkout), otherwise preflight refuses. Use `--force` only when you know why.
+- On a hosted platform without shell access (for example Vercel) this module can show the latest version but cannot install it; deploy from GitHub there.
+- Take your own backup of `web/storage/app/` (uploaded files) before a major update. Only the database is backed up automatically.
 
 ## License
 

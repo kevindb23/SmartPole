@@ -42,4 +42,17 @@ return [
         'resend_seconds' => 60,
         'resend_per_hour' => 5,
     ],
+
+    // Installed version: the single source of truth is the VERSION file in the web folder.
+    'version' => is_file(base_path('VERSION')) ? trim((string) file_get_contents(base_path('VERSION'))) : '0.0.0',
+
+    // System Update module: where releases are published. The token is optional (private repos, rate limits) and is never logged.
+    'update_repo' => env('SIGNAGE_UPDATE_REPO', 'kevindb23/SmartPole'),
+    'update_token' => env('SIGNAGE_UPDATE_TOKEN'),
+
+    // Optional path to a CA bundle (cacert.pem) for hosts where PHP has none configured.
+    'ca_bundle' => env('SIGNAGE_CA_BUNDLE'),
+
+    // Links are forced to https in production. Set SIGNAGE_FORCE_HTTPS=false for an install that is served over plain http.
+    'force_https' => env('SIGNAGE_FORCE_HTTPS') === null ? null : filter_var(env('SIGNAGE_FORCE_HTTPS'), FILTER_VALIDATE_BOOLEAN),
 ];

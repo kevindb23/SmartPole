@@ -14,11 +14,17 @@ class AppServiceProvider extends ServiceProvider
     {
     }
 
+    /** SIGNAGE_FORCE_HTTPS wins when it is set; otherwise links are forced to https in production only. */
+    public static function shouldForceHttps(?bool $configured, bool $production): bool
+    {
+        return $configured ?? $production;
+    }
+
     public function boot(): void
     {
         // Manifest media URLs are built with url(); never emit http:// links in production
         // (a TLS-terminating proxy without trusted-proxy config would otherwise produce them).
-        if ($this->app->isProduction()) {
+        if (self::shouldForceHttps(config('signage.force_https'), $this->app->isProduction())) {
             URL::forceScheme('https');
         }
 
