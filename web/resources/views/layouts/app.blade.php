@@ -96,7 +96,7 @@
       @php($crumb = trim($__env->yieldContent('title', 'Dashboard')))
       <ol class="breadcrumb">
         @if($crumb === 'Dashboard')<li aria-current="page">Dashboard</li>@else<li><a href="{{ route('dashboard') }}">Dashboard</a></li>@endif
-        @if($crumb !== 'Dashboard')<li aria-current="page">{{ $crumb }}</li>@endif
+        @if($crumb !== 'Dashboard')<li aria-current="page"><x-icon name="chevron-right" class="crumb-sep"/>{{ $crumb }}</li>@endif
       </ol>
     </nav>
     <main class="main" id="main">

@@ -1,6 +1,7 @@
 @props(['name'])
 @php
 $paths = [
+    'chevron-right' => '<path d="M9 6l6 6-6 6"/>',
     'plus' => '<path d="M12 5v14M5 12h14"/>',
     'pencil' => '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
     'trash' => '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -31,4 +32,4 @@ $paths = [
     'folder-plus' => '<path d="M3 6h7l2 3h9v10H3zM12 12v4M10 14h4"/>',
 ];
 @endphp
-@if(isset($paths[$name]))<svg class="btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{!! $paths[$name] !!}</svg>@endif
+@if(isset($paths[$name]))<svg {{ $attributes->merge(['class' => 'btn-icon']) }} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">{!! $paths[$name] !!}</svg>@endif

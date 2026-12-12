@@ -427,3 +427,79 @@ select { padding-right: 28px; }
 
 button, input, select, textarea { font-family: inherit; }
 code, pre, .mono { font-family: ui-monospace, Consolas, monospace; }
+
+/* ---- Type scale ---- */
+:root {
+  --fs-h1: 24px; --fs-h2: 18px; --fs-h3: 16px; --fs-body: 15px; --fs-small: 13px;
+  --fs-table: 14px; --fs-th: 13px; --fs-btn: 14px; --fs-input: 14px;
+  --fs-side: 15px; --fs-head: 14px; --fs-crumb: 13px; --fs-stat: 28px;
+  --panel-pad: 20px; --panel-gap: 16px;
+}
+body { font-size: var(--fs-body); font-weight: 400; }
+h1 { font-size: var(--fs-h1); font-weight: 600; }
+h2 { font-size: var(--fs-h2); font-weight: 600; }
+h3 { font-size: var(--fs-h3); font-weight: 600; }
+label { font-size: var(--fs-small); font-weight: 500; }
+.field .hint, .field .err, .err, .muted, small, .stat .sub, .nav-role, .nav-version, .layout-opt .cap, .crumbs, .thumb.ph, .diagram i, .avatar, .account-btn .avatar { font-size: var(--fs-small); }
+.stat .label { font-size: var(--fs-small); font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.stat .value { font-size: var(--fs-stat); font-weight: 600; }
+table { font-size: var(--fs-table); }
+thead th { font-size: var(--fs-th); font-weight: 600; }
+.badge { font-size: inherit; }
+code, .mono, pre.log { font-size: var(--fs-small); }
+.pw-once { font-size: var(--fs-h1); }
+.btn { font-size: var(--fs-btn); font-weight: 500; }
+.btn.small { font-size: var(--fs-small); font-weight: 500; }
+label.btn { font-weight: 500; }
+input[type=text], input[type=email], input[type=password], input[type=url], input[type=number], input[type=date], input[type=time], input[type=search], select, textarea { font-size: var(--fs-input); }
+.topbar-toggle, .topbar-link, .account-list a, .account-list button, .nav-name { font-size: var(--fs-head); }
+.tabs a { font-size: var(--fs-btn); }
+input[type=checkbox] + label, label.check, .check label { font-size: var(--fs-body); font-weight: 400; }
+
+/* ---- Sidebar: one weight in every state, calm group titles ---- */
+.nav a, .nav a:hover, .nav a[aria-current="page"], .nav a[aria-current="page"]:hover { font-size: var(--fs-side); font-weight: 400; }
+.nav a { min-height: 44px; }
+.nav-group + .nav-group { margin-top: 20px; }
+.nav-label { padding: 0 12px 6px; font-size: var(--fs-small); line-height: 20px; font-weight: 500; letter-spacing: 0; text-transform: none; color: #9a9a9f; }
+
+/* ---- Breadcrumb ---- */
+.breadcrumb { font-size: var(--fs-crumb); gap: 0; align-items: center; }
+.breadcrumb li { display: inline-flex; align-items: center; }
+.breadcrumb li + li::before { content: none; margin: 0; }
+.breadcrumb a, .breadcrumb a:hover { text-decoration: none; }
+.breadcrumb a { color: var(--muted); }
+.breadcrumb a:hover { color: var(--text); }
+.breadcrumb [aria-current="page"] { color: var(--text); font-weight: 500; }
+.crumb-sep { width: 14px; height: 14px; margin: 0 8px; color: var(--muted); flex: none; }
+
+/* ---- Panels: one padding, one gap ---- */
+.panel, .stat, .guest .box { padding: var(--panel-pad); }
+.panel { margin-bottom: var(--panel-gap); }
+.panel.flush { padding: 0; }
+.panel > h2:first-child, .panel > h3:first-child { margin-bottom: var(--panel-gap); }
+.panel-head { padding: 12px var(--panel-pad); }
+dialog .dlg-head, dialog .dlg-foot { padding: 12px var(--panel-pad); }
+dialog .dlg-body { padding: var(--panel-pad); }
+.grid { gap: var(--panel-gap); }
+.sticky-bar { padding: 12px var(--panel-pad); }
+.main > .grid { margin-bottom: var(--panel-gap); }
+@media (max-width: 800px) { :root { --panel-pad: 16px; } }
+
+/* ---- Status badge: solid flat fill, small, never bold ---- */
+.badge { display: inline-block; padding: 2px 8px; border: 0; border-radius: 2px; box-shadow: none; font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; background: #4b5563; color: #fff; vertical-align: middle; }
+.badge.ok { background: #0b6a5e; color: #fff; }
+.badge.neutral { background: #4b5563; color: #fff; }
+.badge.warn { background: #e3b341; color: #1c2125; }
+.badge.bad { background: #a8281e; color: #fff; }
+.badge.live::before, .badge.dot-off::before { content: none; }
+@keyframes badge-blink { 0%, 49% { background: #0b6a5e; } 50%, 100% { background: #1b7f70; } }
+.badge.live { animation: badge-blink 1.2s steps(1, end) infinite; }
+@media (prefers-reduced-motion: reduce) { .badge.live { animation: none; } }
+
+/* ---- Weights: table cells are regular, only headers are bold; buttons are at most 500 ---- */
+tbody td, tbody td a, tbody td strong, tbody td b, tbody td label, tbody td span, tbody td .name-cell { font-weight: 400; }
+tbody td .badge, tbody td .btn { font-weight: 500; }
+.btn, .btn:hover, .btn:active, .btn[disabled], .btn.secondary, .btn.danger, .btn.warning, .btn.small, label.btn, .link-btn { font-weight: 500; }
+.topbar-toggle, .topbar-link, .account-list a, .account-list button { font-weight: 400; }
+.tabs a, .tabs a[aria-current="page"] { font-weight: 500; }
+.txt-ok, .txt-bad, .txt-warn, .txt-info { font-weight: 400; }

@@ -41,7 +41,7 @@ class HeaderLayoutTest extends FeatureTestCase
     {
         $this->assertMatchesRegularExpression('#<ol class="breadcrumb">\s*<li aria-current="page">Dashboard</li>#', $this->page('/dashboard'));
         $devices = $this->page('/devices');
-        $this->assertMatchesRegularExpression('#<li><a href="[^"]*/dashboard">Dashboard</a></li>\s*<li aria-current="page">Devices</li>#', $devices);
+        $this->assertMatchesRegularExpression('#<li><a href="[^"]*/dashboard">Dashboard</a></li>\s*<li aria-current="page"><svg class="btn-icon crumb-sep"[^>]*aria-hidden="true"[^>]*>.*?</svg>Devices</li>#s', $devices);
     }
 
     public function test_every_main_page_renders_inside_the_new_layout(): void
