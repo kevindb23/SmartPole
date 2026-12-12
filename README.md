@@ -1,24 +1,765 @@
-# Signage: setup
+# 1WAN Signage
 
-PHP and Composer were not available in my sandbox, so I could not generate a full Laravel skeleton. This folder is an **overlay**: the app-specific files, ready to drop into a fresh Laravel project. Read `docs/PLAN.md` first.
+A digital signage system: a Laravel web dashboard where you upload media, build playlists and broadcasts, and push them to screens, plus an Android player app that runs on TV boxes, sticks and tablets.
 
-## Steps (Windows, PowerShell, needs PHP 8.3+ and Composer)
+| Folder | What it is |
+|---|---|
+| `web/` | The Laravel 13 dashboard and device API (Blade views, no JavaScript build step) |
+| `player-android/` | The Android player app (Kotlin) |
+| `web/docs/` | Device protocol (`DEVICE_API.md`), network review, QA report |
+
+The demo login created by `php artisan migrate --seed` (`demo@example.com` / `password`) is for local development only. Never seed a production server.
+
+This README is the complete installation guide for the web app on Linux. For a quick local trial on Windows, macOS or Linux see [web/README.md](web/README.md).
+
+## Table of contents
+
+1. [How the app works, and what it needs](#1-how-the-app-works-and-what-it-needs)
+2. [Install packages](#2-install-packages)
+   - [Ubuntu 22.04 and 24.04](#ubuntu-2204-and-2404)
+   - [Debian 12](#debian-12)
+   - [RHEL, Rocky and AlmaLinux 9](#rhel-rocky-and-almalinux-9)
+   - [Arch Linux](#arch-linux)
+   - [openSUSE Leap](#opensuse-leap)
+3. [Install Composer](#3-install-composer)
+4. [Database](#4-database)
+5. [Get the code and configure the app](#5-get-the-code-and-configure-the-app)
+6. [File ownership and permissions](#6-file-ownership-and-permissions)
+7. [PHP settings for large uploads](#7-php-settings-for-large-uploads)
+8. [Web server: Nginx](#8-web-server-nginx)
+9. [Web server: Apache](#9-web-server-apache)
+10. [HTTPS with Certbot](#10-https-with-certbot)
+11. [Firewall](#11-firewall)
+12. [Smoke test](#12-smoke-test)
+13. [Updating](#13-updating)
+14. [Connect the Android player](#14-connect-the-android-player)
+15. [Troubleshooting](#15-troubleshooting)
+16. [What was verified](#16-what-was-verified)
+
+Replace `YOUR_DOMAIN` with your host name and `CHANGE_ME_STRONG_PASSWORD` with a strong password you generate yourself (for example `openssl rand -base64 24`). Every command below that starts with `sudo` is run as a normal user with sudo rights.
+
+---
+
+## 1. How the app works, and what it needs
+
+- Laravel 13 on PHP 8.3 or newer (`composer.json` requires `^8.3`).
+- **No Node.js or npm is needed.** The pages are plain Blade views with CSS and JavaScript already in `web/public/`. There is no Vite build to run.
+- **No queue worker and no cron job are needed.** Nothing in the app dispatches queued jobs or scheduled tasks. `QUEUE_CONNECTION=database` is only a default in `.env.example`; leave it, no worker is required.
+- Sessions and cache use the database (`SESSION_DRIVER=database`, `CACHE_STORE=database`), so the migrations must be run.
+- Uploaded media is stored on the local disk under `web/storage/app/private/media/<account id>/<uuid>`. Back up `web/storage/app/` together with the database. Screenshots and logs requested from devices go to `web/storage/app/private/device-files/`. There is no public disk and no `storage:link` is needed.
+- Upload limit in the app: 2 GB per file (`web/config/signage.php`, `max_upload_kb`). The web server and PHP limits must be raised to match, see [section 7](#7-php-settings-for-large-uploads) and the web server sections.
+- Allowed upload types: mp4, avi, mp3, wav, jpg, jpeg, png, gif and zip (a zip must contain `index.html` at its root).
+
+### Requirements
+
+| Component | Needed | Notes |
+|---|---|---|
+| PHP | 8.3 or newer | CLI plus PHP-FPM |
+| PHP extensions | `ctype`, `curl`, `dom`, `fileinfo`, `filter`, `iconv`, `libxml`, `mbstring`, `openssl`, `pdo_mysql` (or `pdo_sqlite`), `phar`, `session`, `simplexml`, `tokenizer`, `xml`, `xmlwriter`, `zip` | Laravel requires most of them; the app itself needs `fileinfo` (checks real file types) and `zip` (checks web uploads). `intl` and `gd` are not required |
+| Composer | 2.x | Install from the official installer, section 3 |
+| Web server | Nginx or Apache 2.4 | Document root is `web/public` |
+| Database | SQLite (small installs) or MySQL 8 / MariaDB 10.6+ (production) | PostgreSQL is not covered here |
+| Tools | `git`, `unzip`, `curl` | |
+
+On most distributions several of these extensions are compiled into the base PHP package, which is why the package lists below are shorter than the table.
+
+---
+
+## 2. Install packages
+
+Pick your distribution. Each subsection installs PHP, PHP-FPM, the extensions, a database server and both web servers' packages (install only the web server you will use).
+
+### Ubuntu 22.04 and 24.04
+
+Ubuntu 24.04 ships PHP 8.3 itself. Ubuntu 22.04 ships PHP 8.1, which is too old: add the `ondrej/php` PPA first.
+
+```bash
+# Ubuntu 22.04 only (skip on 24.04)
+sudo apt update
+sudo apt install -y software-properties-common
+sudo add-apt-repository -y ppa:ondrej/php
 ```
-cd E:\Development\Web\EvavisionTV\signage
-composer create-project laravel/laravel app
-cd app
-composer require laravel/breeze --dev
-php artisan breeze:install blade
-php artisan install:api   # answer yes to migrations if asked
-# copy overlay into the app (merges folders)
-xcopy ..\laravel-overlay\* . /E /Y
-```
-Then:
-1. `routes/web.php`: add `require __DIR__.'/signage.php';` at the end.
-2. `routes/api.php`: add `require __DIR__.'/signage-api.php';`
-3. `bootstrap/app.php`: inside `->withMiddleware(function (Middleware $middleware) { ... })` add
-   `$middleware->alias(['screen' => \App\Http\Middleware\AuthenticateScreen::class]);`
-4. `php artisan migrate`, `php artisan serve --host=0.0.0.0`.
-5. Large videos: raise `upload_max_filesize` and `post_max_size` in `php.ini`.
 
-Not yet tested (no PHP here). Expect to fix small things on first run; tell me the errors.
+```bash
+sudo apt update
+sudo apt install -y git unzip curl ca-certificates \
+  php8.3-cli php8.3-fpm php8.3-common php8.3-mysql php8.3-sqlite3 \
+  php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip \
+  mariadb-server nginx          # or: apache2 libapache2-mod-fcgid  (see section 9)
+```
+
+Facts used later: web user `www-data`, FPM socket `/run/php/php8.3-fpm.sock`, FPM config `/etc/php/8.3/fpm/`, PHP-FPM service `php8.3-fpm`. MySQL 8 can be used instead of MariaDB: `sudo apt install -y mysql-server`.
+
+### Debian 12
+
+Debian 12 ships PHP 8.2, which is too old. Add the Sury repository (the Debian counterpart of the Ondrej PPA, same maintainer):
+
+```bash
+sudo apt update
+sudo apt install -y lsb-release ca-certificates curl apt-transport-https
+sudo curl -sSLo /tmp/debsuryorg-archive-keyring.deb https://packages.sury.org/debsuryorg-archive-keyring.deb
+sudo dpkg -i /tmp/debsuryorg-archive-keyring.deb
+sudo sh -c 'echo "deb [signed-by=/usr/share/keyrings/deb.sury.org-php.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list'
+sudo apt update
+```
+
+```bash
+sudo apt install -y git unzip curl \
+  php8.3-cli php8.3-fpm php8.3-common php8.3-mysql php8.3-sqlite3 \
+  php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip \
+  mariadb-server nginx          # or: apache2
+```
+
+Same facts as Ubuntu: web user `www-data`, socket `/run/php/php8.3-fpm.sock`, config in `/etc/php/8.3/fpm/`.
+
+### RHEL, Rocky and AlmaLinux 9
+
+The stock PHP is too old. Use EPEL and the Remi repository and enable the `php:remi-8.3` module stream.
+
+```bash
+sudo dnf install -y epel-release
+sudo dnf config-manager --set-enabled crb          # Rocky and Alma; on RHEL: sudo subscription-manager repos --enable codeready-builder-for-rhel-9-$(arch)-rpms
+sudo dnf install -y https://rpms.remirepo.net/enterprise/remi-release-9.rpm
+sudo dnf module reset php -y
+sudo dnf module enable php:remi-8.3 -y
+```
+
+```bash
+sudo dnf install -y git unzip curl policycoreutils-python-utils \
+  php-cli php-fpm php-common php-mysqlnd php-pdo php-mbstring php-xml php-curl php-zip \
+  mariadb-server nginx          # or: httpd (Apache, see section 9)
+sudo systemctl enable --now php-fpm mariadb
+```
+
+`php-pdo` provides `pdo_sqlite`; `php-mysqlnd` provides `pdo_mysql`. Facts used later:
+
+- The PHP-FPM pool runs as `apache` by default. **Change it to the web server's user**: edit `/etc/php-fpm.d/www.conf` and set `user` and `group` to `nginx` (for Nginx) or leave `apache` (for Apache), then set `listen.acl_users` accordingly or use `listen.owner`/`listen.group`:
+  ```ini
+  user = nginx
+  group = nginx
+  listen.owner = nginx
+  listen.group = nginx
+  ```
+- FPM socket: `/run/php-fpm/www.sock`; extra `php.ini` files go in `/etc/php.d/`; service name `php-fpm`.
+- Web user: `nginx` or `apache`.
+
+**SELinux (enforcing by default).** Keep it enforcing and label the writable folders (run these after step 5, once the code is in `/var/www/signage`):
+
+```bash
+sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/signage/web/storage(/.*)?"
+sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/signage/web/bootstrap/cache(/.*)?"
+sudo semanage fcontext -a -t httpd_sys_rw_content_t "/var/www/signage/web/database(/.*)?"   # only needed for SQLite
+sudo restorecon -Rv /var/www/signage/web
+sudo setsebool -P httpd_can_network_connect_db 1    # PHP may connect to MySQL/MariaDB over TCP
+```
+
+`httpd_unified` is not needed. If something is still denied, see [Troubleshooting](#15-troubleshooting).
+
+**Firewall:** see [section 11](#11-firewall) (`firewalld`).
+
+### Arch Linux
+
+```bash
+sudo pacman -Syu --needed git unzip curl php php-fpm composer mariadb nginx    # or apache
+sudo mariadb-install-db --user=mysql --basedir=/usr --datadir=/var/lib/mysql
+sudo systemctl enable --now mariadb php-fpm
+```
+
+Arch builds PHP modules as shared extensions that are not all enabled. Edit `/etc/php/php.ini` and uncomment (remove the leading `;`) these lines: `extension=iconv`, `extension=pdo_mysql`, `extension=pdo_sqlite` (if you use SQLite), `extension=zip`, `extension=curl`, `extension=fileinfo`, `extension=mbstring` is built in. Check with `php -m`. Facts: web user `http`, FPM socket `/run/php-fpm/php-fpm.sock` (check `listen =` in `/etc/php/php-fpm.d/www.conf`), extra ini files in `/etc/php/conf.d/`, service `php-fpm`. Arch has no `sites-available`; put the Nginx server block in `/etc/nginx/conf.d/signage.conf` (and add `include conf.d/*.conf;` inside `http { }` of `/etc/nginx/nginx.conf` if it is missing).
+
+### openSUSE Leap
+
+Leap 15.6 ships PHP 8.2, which is too old. Add the PHP development repository to get 8.3 (verify the repository path for your Leap version on [download.opensuse.org](https://download.opensuse.org/repositories/devel:/languages:/php/)):
+
+```bash
+sudo zypper addrepo -f https://download.opensuse.org/repositories/devel:languages:php/15.6/devel:languages:php.repo
+sudo zypper --gpg-auto-import-keys refresh
+sudo zypper install -y git unzip curl \
+  php8 php8-fpm php8-mysql php8-sqlite php8-mbstring php8-xmlreader php8-xmlwriter php8-dom php8-curl php8-zip \
+  php8-fileinfo php8-openssl php8-tokenizer php8-ctype php8-iconv php8-pdo \
+  mariadb nginx          # or: apache2 apache2-mod_fcgid
+sudo cp /etc/php8/fpm/php-fpm.conf.default /etc/php8/fpm/php-fpm.conf
+sudo cp /etc/php8/fpm/php-fpm.d/www.conf.default /etc/php8/fpm/php-fpm.d/www.conf
+sudo systemctl enable --now php-fpm mariadb
+```
+
+Facts: web user `wwwrun` (Apache) or `nginx` (Nginx); set `user`, `group` and the socket (`listen = /run/php-fpm/php-fpm.sock`, `listen.owner`, `listen.group`) in `/etc/php8/fpm/php-fpm.d/www.conf`; extra ini files go in `/etc/php8/conf.d/`. This distribution path is the least tested here, adjust the paths to what `php --ini` prints.
+
+---
+
+## 3. Install Composer
+
+Use the official installer and verify its checksum (works on every distribution; do not use an outdated distro package of Composer):
+
+```bash
+cd /tmp
+php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');"
+php -r "if (hash_file('sha384', 'composer-setup.php') === trim(file_get_contents('https://composer.github.io/installer.sig'))) { echo 'Installer verified'.PHP_EOL; } else { echo 'Installer corrupt'.PHP_EOL; unlink('composer-setup.php'); exit(1); }"
+sudo php composer-setup.php --install-dir=/usr/local/bin --filename=composer
+php -r "unlink('composer-setup.php');"
+composer --version
+```
+
+If it prints `Installer corrupt`, stop and do not run the installer.
+
+---
+
+## 4. Database
+
+Choose one.
+
+### Option A: MariaDB or MySQL (recommended for production)
+
+Secure the fresh install (set the root authentication, remove anonymous users and the test database):
+
+```bash
+sudo systemctl enable --now mariadb        # RHEL/Arch/Debian family service name; MySQL: mysql or mysqld
+sudo mariadb-secure-installation           # on MySQL: sudo mysql_secure_installation
+```
+
+Create the database and a dedicated user that only has rights on it:
+
+```bash
+sudo mysql
+```
+
+```sql
+CREATE DATABASE signage CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'signage'@'localhost' IDENTIFIED BY 'CHANGE_ME_STRONG_PASSWORD';
+GRANT ALL PRIVILEGES ON signage.* TO 'signage'@'localhost';
+FLUSH PRIVILEGES;
+EXIT;
+```
+
+Values for `.env` (step 5):
+
+```ini
+DB_CONNECTION=mariadb        # use "mysql" if the server is MySQL 8
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=signage
+DB_USERNAME=signage
+DB_PASSWORD=CHANGE_ME_STRONG_PASSWORD
+```
+
+Keep the database bound to localhost (`bind-address = 127.0.0.1`, the default) and do not open port 3306 in the firewall.
+
+### Option B: SQLite (small installs, one server)
+
+```bash
+cd /var/www/signage/web          # after step 5.1
+sudo -u www-data touch database/database.sqlite     # use your web user (nginx, apache, http, wwwrun)
+```
+
+```ini
+DB_CONNECTION=sqlite
+DB_DATABASE=/var/www/signage/web/database/database.sqlite
+```
+
+The file **and its folder** must be writable by the web user (SQLite creates journal files next to it), see [section 6](#6-file-ownership-and-permissions). Delete the other `DB_*` lines or leave them commented. SQLite handles one writer at a time, which is fine for a few screens; use MariaDB or MySQL when many devices poll the server.
+
+---
+
+## 5. Get the code and configure the app
+
+The Laravel app is in the `web` subfolder of the repository, so the web server's document root will be `/var/www/signage/web/public`.
+
+```bash
+sudo mkdir -p /var/www/signage
+sudo chown "$USER":"$USER" /var/www/signage
+git clone https://github.com/kevindb23/SmartPole.git /var/www/signage
+cd /var/www/signage/web
+```
+
+Install the dependencies without development packages:
+
+```bash
+composer install --no-dev --optimize-autoloader
+```
+
+Create the environment file and the application key:
+
+```bash
+cp .env.example .env
+php artisan key:generate
+```
+
+Edit `.env` (`nano .env`). The important values for production:
+
+```ini
+APP_NAME=1WAN
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://YOUR_DOMAIN
+
+# database: see section 4 (DB_CONNECTION, DB_DATABASE and so on)
+
+SESSION_DRIVER=database
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+LOG_LEVEL=warning
+SESSION_SECURE_COOKIE=true      # only when the site is served over HTTPS
+```
+
+Never commit `.env` and never share it: it contains `APP_KEY` and the database password.
+
+Create the tables:
+
+```bash
+php artisan migrate --force
+```
+
+**Do not seed in production.** `php artisan migrate --seed` and `db:seed` create a demo account with a publicly known login (`demo@example.com` / `password`). Instead open `https://YOUR_DOMAIN/register` after the site is up and create your own owner account. The first account you register is a normal owner account; there is no separate admin role to create. Anyone who can reach `/register` can create another owner account, so restrict access to the site (firewall, VPN or an Nginx `allow`/`deny` on `/register`) once your accounts exist.
+
+Cache the configuration for speed (see the note on trusted proxies in section 10 before using it behind a load balancer):
+
+```bash
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```
+
+Check the result:
+
+```bash
+php artisan about
+```
+
+`php artisan storage:link` is not needed: the app does not use the public disk.
+
+---
+
+## 6. File ownership and permissions
+
+Laravel must be able to write to `storage/` and `bootstrap/cache/` (and `database/` for SQLite). Do not use `chmod 777`.
+
+Web user and group per distribution:
+
+| Distribution | Web server | User:group |
+|---|---|---|
+| Debian, Ubuntu | Nginx or Apache | `www-data:www-data` |
+| RHEL, Rocky, Alma | Nginx | `nginx:nginx` |
+| RHEL, Rocky, Alma | Apache | `apache:apache` |
+| Arch | both | `http:http` |
+| openSUSE | Apache / Nginx | `wwwrun:www` / `nginx:nginx` |
+
+The simplest safe layout: your deploy user owns the code, the web group can write the two folders.
+
+```bash
+WEBUSER=www-data      # change to nginx, apache, http or wwwrun
+cd /var/www/signage/web
+sudo chown -R "$USER":"$WEBUSER" .
+sudo find . -type d -exec chmod 755 {} \;
+sudo find . -type f -exec chmod 644 {} \;
+sudo chmod -R ug+rwX storage bootstrap/cache
+sudo find storage bootstrap/cache -type d -exec chmod 2775 {} \;     # setgid: new files keep the group
+sudo chmod 640 .env
+# SQLite only:
+# sudo chmod -R ug+rwX database
+```
+
+Alternative with ACLs (keeps normal ownership, adds the web user explicitly):
+
+```bash
+sudo setfacl -R  -m u:$WEBUSER:rwX -m u:"$USER":rwX storage bootstrap/cache
+sudo setfacl -dR -m u:$WEBUSER:rwX -m u:"$USER":rwX storage bootstrap/cache
+```
+
+If you ever run `php artisan` as root, files it creates in `storage/` become root-owned and the site starts failing with permission errors. Run artisan as your deploy user, or `sudo -u $WEBUSER php artisan ...`.
+
+On RHEL-family systems also apply the SELinux labels from [section 2](#rhel-rocky-and-almalinux-9).
+
+---
+
+## 7. PHP settings for large uploads
+
+Videos can be up to 2 GB, so PHP must allow that. Put the overrides in their own file so package updates do not overwrite them. The values follow the project's own guidance (`web/docs/NETWORK_REVIEW.md`).
+
+```ini
+; 99-signage.ini
+upload_max_filesize = 2048M
+post_max_size = 2100M
+memory_limit = 256M
+max_execution_time = 3600
+max_input_time = 3600
+expose_php = Off
+```
+
+Where the file goes and how to reload PHP-FPM:
+
+| Distribution | File | Reload |
+|---|---|---|
+| Debian, Ubuntu | `/etc/php/8.3/fpm/conf.d/99-signage.ini` | `sudo systemctl restart php8.3-fpm` |
+| RHEL, Rocky, Alma (Remi) | `/etc/php.d/99-signage.ini` | `sudo systemctl restart php-fpm` |
+| Arch | `/etc/php/conf.d/99-signage.ini` | `sudo systemctl restart php-fpm` |
+| openSUSE | `/etc/php8/conf.d/99-signage.ini` | `sudo systemctl restart php-fpm` |
+
+Example (Debian and Ubuntu):
+
+```bash
+sudo tee /etc/php/8.3/fpm/conf.d/99-signage.ini >/dev/null <<'EOF'
+upload_max_filesize = 2048M
+post_max_size = 2100M
+memory_limit = 256M
+max_execution_time = 3600
+max_input_time = 3600
+expose_php = Off
+EOF
+sudo systemctl restart php8.3-fpm
+```
+
+Confirm FPM picked them up (the CLI uses a different ini): put `<?php phpinfo();` in a temporary file under `public/`, load it in a browser, and delete it again, or run `php-fpm8.3 -i | grep upload_max_filesize` (Debian family; the binary is named `php-fpm` on RHEL).
+
+The upload and download paths stream from and to disk, so `memory_limit = 256M` is enough even for 2 GB files. Make sure the disk holding `/tmp` (PHP's upload temp directory) and `/var/www/signage/web/storage` has enough free space for the largest file twice.
+
+---
+
+## 8. Web server: Nginx
+
+Install Nginx (section 2), then create the server block. Debian and Ubuntu use `sites-available`; RHEL and Arch use `conf.d`.
+
+Debian and Ubuntu: `/etc/nginx/sites-available/signage`. RHEL and Arch: `/etc/nginx/conf.d/signage.conf`.
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name YOUR_DOMAIN;
+
+    root /var/www/signage/web/public;
+    index index.php;
+
+    charset utf-8;
+
+    # Large uploads (the app allows 2 GB per file; PHP is set to 2100M in section 7)
+    client_max_body_size 2100m;
+    client_body_timeout 3600s;
+    send_timeout 3600s;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt  { access_log off; log_not_found off; }
+
+    # Static assets
+    location ~* \.(css|js|png|jpg|jpeg|gif|ico|svg|woff2?)$ {
+        expires 7d;
+        add_header Cache-Control "public";
+        access_log off;
+        try_files $uri =404;
+    }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param DOCUMENT_ROOT $realpath_root;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;     # see the table below
+        fastcgi_read_timeout 3600s;
+        fastcgi_send_timeout 3600s;
+        fastcgi_buffering off;                          # stream media downloads to slow TVs
+    }
+
+    # Never serve dotfiles or the framework internals
+    location ~ /\.(?!well-known).* { deny all; }
+}
+```
+
+`fastcgi_pass` per distribution:
+
+| Distribution | `fastcgi_pass` |
+|---|---|
+| Debian, Ubuntu | `unix:/run/php/php8.3-fpm.sock` |
+| RHEL, Rocky, Alma | `unix:/run/php-fpm/www.sock` |
+| Arch | `unix:/run/php-fpm/php-fpm.sock` |
+| openSUSE | the `listen =` value in your `www.conf` |
+
+Notes on buffering: with the default request buffering Nginx writes an uploaded file to its temp directory (`/var/lib/nginx/tmp` or `/var/cache/nginx`) before handing it to PHP, so that disk needs space for a full upload. Do not enable gzip for media files (the default `gzip_types` list does not include video).
+
+Enable it and reload:
+
+```bash
+# Debian and Ubuntu
+sudo ln -s /etc/nginx/sites-available/signage /etc/nginx/sites-enabled/signage
+sudo rm -f /etc/nginx/sites-enabled/default
+# all distributions
+sudo nginx -t
+sudo systemctl enable --now nginx
+sudo systemctl reload nginx
+```
+
+---
+
+## 9. Web server: Apache
+
+Apache uses PHP-FPM through `mod_proxy_fcgi`. The project ships `web/public/.htaccess` (the standard Laravel rewrite rules), so `AllowOverride All` and `mod_rewrite` are required.
+
+### Debian and Ubuntu
+
+```bash
+sudo apt install -y apache2
+sudo a2enmod rewrite proxy_fcgi setenvif headers
+sudo a2enconf php8.3-fpm
+sudo a2dissite 000-default
+```
+
+Create `/etc/apache2/sites-available/signage.conf`:
+
+```apache
+<VirtualHost *:80>
+    ServerName YOUR_DOMAIN
+    DocumentRoot /var/www/signage/web/public
+
+    <Directory /var/www/signage/web/public>
+        AllowOverride All
+        Options -Indexes +FollowSymLinks
+        Require all granted
+    </Directory>
+
+    # PHP through PHP-FPM
+    <FilesMatch \.php$>
+        SetHandler "proxy:unix:/run/php/php8.3-fpm.sock|fcgi://localhost"
+    </FilesMatch>
+
+    # Large uploads: 2 GB files, slow connections (0 = unlimited body size)
+    LimitRequestBody 0
+    Timeout 3600
+    ProxyTimeout 3600
+
+    ErrorLog ${APACHE_LOG_DIR}/signage-error.log
+    CustomLog ${APACHE_LOG_DIR}/signage-access.log combined
+</VirtualHost>
+```
+
+```bash
+sudo a2ensite signage
+sudo apachectl configtest
+sudo systemctl enable --now apache2
+sudo systemctl reload apache2
+```
+
+### RHEL, Rocky and AlmaLinux
+
+```bash
+sudo dnf install -y httpd mod_ssl
+sudo systemctl enable --now httpd php-fpm
+```
+
+The `php-fpm` package already installs `/etc/httpd/conf.d/php.conf`, which sends `.php` files to `/run/php-fpm/www.sock`. Keep the FPM pool user as `apache` (the default). Create `/etc/httpd/conf.d/signage.conf`:
+
+```apache
+<VirtualHost *:80>
+    ServerName YOUR_DOMAIN
+    DocumentRoot /var/www/signage/web/public
+
+    <Directory /var/www/signage/web/public>
+        AllowOverride All
+        Options -Indexes +FollowSymLinks
+        Require all granted
+    </Directory>
+
+    LimitRequestBody 0
+    Timeout 3600
+    ProxyTimeout 3600
+
+    ErrorLog /var/log/httpd/signage-error.log
+    CustomLog /var/log/httpd/signage-access.log combined
+</VirtualHost>
+```
+
+```bash
+sudo apachectl configtest
+sudo systemctl reload httpd
+```
+
+Arch (`apache` package, user `http`) and openSUSE (`apache2`, user `wwwrun`) work the same way: enable `mod_rewrite` and `mod_proxy_fcgi` in `httpd.conf` / `sysconfig`, use the vhost above with the correct FPM socket, and `apachectl configtest` before reloading.
+
+---
+
+## 10. HTTPS with Certbot
+
+Point your DNS name at the server first, and make sure ports 80 and 443 are open ([section 11](#11-firewall)). Browsers can run the dashboard over HTTP, but the dashboard login, the device tokens and the media travel in the clear without TLS. The Android player should always use the `https://` address on anything beyond a trusted LAN.
+
+### Debian and Ubuntu (snap, recommended by the Certbot project)
+
+```bash
+sudo apt install -y snapd
+sudo snap install --classic certbot
+sudo ln -sf /snap/bin/certbot /usr/bin/certbot
+sudo certbot --nginx -d YOUR_DOMAIN        # or: sudo certbot --apache -d YOUR_DOMAIN
+```
+
+Without snap, the distro packages work too: `sudo apt install -y certbot python3-certbot-nginx` (or `python3-certbot-apache`).
+
+### RHEL, Rocky and AlmaLinux
+
+```bash
+sudo dnf install -y certbot python3-certbot-nginx      # or: python3-certbot-apache
+sudo certbot --nginx -d YOUR_DOMAIN                    # or: sudo certbot --apache -d YOUR_DOMAIN
+```
+
+(`certbot` and its plugins are in EPEL.) Alternatively use the snap method above.
+
+### Renewal and HSTS
+
+Certbot installs a renewal timer. Test it:
+
+```bash
+sudo certbot renew --dry-run
+```
+
+The app already sends `Strict-Transport-Security` on HTTPS requests. You can also add it in the server block (`add_header Strict-Transport-Security "max-age=31536000" always;` in Nginx, `Header always set Strict-Transport-Security "max-age=31536000"` in Apache). Only enable HSTS once HTTPS works for good.
+
+After HTTPS works, set `APP_URL=https://YOUR_DOMAIN` and `SESSION_SECURE_COOKIE=true` in `.env`, then run `php artisan config:cache` again.
+
+### Behind a load balancer or reverse proxy
+
+If another server terminates TLS in front of this one, the app only sees the proxy's address, which breaks per-client rate limits and can make links `http://`. The app supports a `TRUSTED_PROXIES` setting (comma separated proxy IPs or CIDRs, or `*` if the app is reachable only through the proxy). **Important:** this value is read before Laravel loads `.env`, so a `TRUSTED_PROXIES=...` line in `.env` is ignored. It must be a real process environment variable. For PHP-FPM add it to the pool configuration (`www.conf`) and restart FPM:
+
+```ini
+clear_env = no
+env[TRUSTED_PROXIES] = 10.0.0.5
+```
+
+You do not need this on a single server with Nginx or Apache serving the site directly.
+
+---
+
+## 11. Firewall
+
+Open only 80 and 443 (and SSH). The database port 3306 must stay closed to the network.
+
+### Ubuntu and Debian (ufw)
+
+```bash
+sudo apt install -y ufw
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+sudo ufw status
+```
+
+### RHEL, Rocky and AlmaLinux (firewalld)
+
+```bash
+sudo systemctl enable --now firewalld
+sudo firewall-cmd --permanent --add-service=http --add-service=https
+sudo firewall-cmd --reload
+sudo firewall-cmd --list-all
+```
+
+Optional: install `fail2ban` (`sudo apt install -y fail2ban`, or `sudo dnf install -y fail2ban` from EPEL) to block repeated failed SSH logins.
+
+---
+
+## 12. Smoke test
+
+```bash
+# 1. The login page answers (200 over HTTP, or a redirect to HTTPS after Certbot)
+curl -I http://YOUR_DOMAIN/login
+curl -I https://YOUR_DOMAIN/login
+
+# 2. Laravel's health endpoint
+curl -s -o /dev/null -w "%{http_code}\n" https://YOUR_DOMAIN/up
+
+# 3. The app sees the right environment
+cd /var/www/signage/web && php artisan about
+
+# 4. The web user can write to storage
+sudo -u www-data touch storage/app/private/.write-test && sudo -u www-data rm storage/app/private/.write-test   # use your web user
+```
+
+Then in a browser: open `https://YOUR_DOMAIN/register`, create your owner account, go to **Files**, and upload a small mp4. Download it again. To test the large-file limits, upload a file a little larger than 100 MB: it should succeed (a failing upload usually points to the limits in sections 7 to 9, see Troubleshooting).
+
+Remember the registered account is yours: the demo account is not created because you did not seed.
+
+---
+
+## 13. Updating
+
+```bash
+cd /var/www/signage
+git pull
+cd web
+composer install --no-dev --optimize-autoloader
+php artisan migrate --force
+php artisan config:clear
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+sudo systemctl reload php8.3-fpm        # RHEL and Arch: php-fpm
+```
+
+Run these as your deploy user (not root), then re-check [section 6](#6-file-ownership-and-permissions) if you ever ran artisan as root. Take a backup of the database and of `web/storage/app/` before a major update.
+
+---
+
+## 14. Connect the Android player
+
+The player is an Android app (`player-android/`). The release APK is attached to the GitHub release `v1.0.0` of this repository, and the dashboard's **Player app** page offers a download once you copy the APK to `web/storage/app/player/signage-player.apk` on the server. That page's link needs no login, so a TV box can download it.
+
+1. Install the APK on the TV box, stick or tablet (allow installs from unknown sources, or `adb install -r signage-player.apk`).
+2. Open **Signage Player**. On first start it asks for the server address ("Connect to a server"). Enter the address of your server, for example `https://YOUR_DOMAIN`. You can change it later with **Change server** or the on-screen menu. For provisioning over adb: `adb shell am start -n app.signage.player/.MainActivity --es server_url https://YOUR_DOMAIN`.
+3. The screen now shows a **6-digit pairing code**.
+4. In the dashboard go to **Devices**, press **Activate device**, and enter the code and a name. The screen then receives its content.
+
+About HTTP and HTTPS: the app allows cleartext HTTP (`usesCleartextTraffic` is on) so a trial on a local network works, for example `http://192.168.1.10`. The player does **not** follow redirects on its API calls, so if your site redirects HTTP to HTTPS, enter the final `https://` address, not the `http://` one. Use HTTPS for anything beyond a trusted LAN, because the device token and the media are otherwise unencrypted. If the Nginx or Apache site uses a self-signed certificate the player will not trust it: use a certificate from a public CA such as Let's Encrypt.
+
+---
+
+## 15. Troubleshooting
+
+**Where the logs are**
+
+| Log | Location |
+|---|---|
+| Laravel | `/var/www/signage/web/storage/logs/laravel.log` |
+| Nginx | `/var/log/nginx/error.log` |
+| Apache | `/var/log/apache2/signage-error.log` (Debian), `/var/log/httpd/signage-error.log` (RHEL) |
+| PHP-FPM | `/var/log/php8.3-fpm.log` (Debian), `/var/log/php-fpm/www-error.log` (RHEL), `journalctl -u php-fpm` |
+| MariaDB | `journalctl -u mariadb` |
+
+**HTTP 500 error**: read `storage/logs/laravel.log`. If the file is empty or missing, it is usually a permission problem (next item) or an Nginx/FPM error: check the web server log. With `APP_DEBUG=false` the browser shows no details; do not turn debug on in production for more than a moment.
+
+**`Permission denied` on `storage/` or `bootstrap/cache`**: re-run the commands in [section 6](#6-file-ownership-and-permissions). Check who owns the files with `ls -la storage`. If they are owned by root, you ran artisan as root.
+
+**413 Request Entity Too Large**: Nginx `client_max_body_size` is too small (section 8), or on Apache `LimitRequestBody` is set. After editing, `sudo nginx -t && sudo systemctl reload nginx`.
+
+**Upload fails with "No file received (it may exceed the server upload limit)"**: PHP `upload_max_filesize` / `post_max_size` is too low in the FPM ini (section 7), or you edited the CLI ini instead of the FPM one. Restart PHP-FPM.
+
+**504 Gateway Timeout or an upload that stops**: raise `fastcgi_read_timeout` / `client_body_timeout` (Nginx) or `Timeout` / `ProxyTimeout` (Apache) and `max_execution_time` / `max_input_time` (PHP).
+
+**502 Bad Gateway**: PHP-FPM is not running or the socket path in `fastcgi_pass` does not match. Check `sudo systemctl status php8.3-fpm` and the `listen =` line.
+
+**SELinux denials (RHEL family)**: look for them with `sudo ausearch -m avc -ts recent` or `sudo journalctl -t setroubleshoot`. Re-run the `semanage fcontext` and `restorecon` commands in section 2 and confirm `ls -Z storage` shows `httpd_sys_rw_content_t`. Never fix this by running `setenforce 0` permanently.
+
+**`could not find driver` / `Class "ZipArchive" not found` / missing extension**: run `php -m` for the CLI and check the FPM side with a temporary `phpinfo()` file. Install the missing package from your distribution's list in section 2 and restart PHP-FPM.
+
+**`No application encryption key has been specified` or everyone is logged out**: `APP_KEY` is empty or changed. Run `php artisan key:generate` once on a new install. On an existing install keep the key: changing it invalidates sessions.
+
+**Changes to `.env` are ignored**: you cached the configuration. Run `php artisan config:clear` (then `config:cache` again).
+
+**Database connection refused**: check `DB_HOST`, the user and password, and `sudo systemctl status mariadb`. On RHEL also confirm `httpd_can_network_connect_db` is on (`getsebool httpd_can_network_connect_db`).
+
+---
+
+## 16. What was verified
+
+This guide was written from the repository contents (`composer.json`, `.env.example`, the migrations, `config/`, `routes/`, the controllers and the Android sources), not from a full install on every distribution.
+
+Checked on a development machine (Windows, PHP 8.3.37, Composer 2.9.5, SQLite):
+
+- `composer validate` and `composer check-platform-reqs` (the PHP extension list in section 1 comes from this, plus `zip`, `fileinfo` and `pdo_*` which the app code uses).
+- `php artisan about`, and the application test suite (`php artisan test`) on SQLite.
+- That `TRUSTED_PROXIES` in `.env` is ignored and only a real environment variable works (section 10): tested by sending an `X-Forwarded-For` request through the kernel in all three setups.
+- That the app has no queued jobs or scheduled tasks, and does not use the public disk (so no queue worker, cron job or `storage:link`).
+- The Android player's server prompt, cleartext setting and redirect behaviour (read from `player-android/`).
+- The migrations were read for MySQL and MariaDB compatibility (standard column types, `utf8mb4` safe key lengths, JSON columns, foreign keys), but were **not run** against MySQL or MariaDB.
+
+Not executed here, taken from the distributions' and projects' documentation: every package-manager command, the Ondrej, Sury and Remi repository setup, the SELinux and firewall commands, the Nginx and Apache configurations (read against the official docs, not run through `nginx -t` or `apachectl configtest`), Certbot, and the Arch and openSUSE paths. Those two are the least certain; check the paths with `php --ini` and the `listen =` line of your pool. If a step fails on your distribution, please open an issue with the error text.
+
+## License
+
+See [LICENSE](LICENSE).
