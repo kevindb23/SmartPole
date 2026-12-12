@@ -32,7 +32,7 @@ class SystemUpdateTest extends FeatureTestCase
     public function test_tls_problem_is_explained(): void
     {
         Http::fake(fn () => throw new ConnectionException('cURL error 60: SSL certificate OpenSSL verify result: unable to get local issuer certificate'));
-        $this->actingAs($this->admin())->get('/system-update')->assertOk()->assertSee('cannot verify the TLS certificate')->assertSee('SIGNAGE_CA_BUNDLE');
+        $this->actingAs($this->admin())->get('/system-update')->assertOk()->assertSee('cannot verify the TLS certificate');
     }
 
     private function admin(): User
@@ -62,17 +62,16 @@ class SystemUpdateTest extends FeatureTestCase
     {
         $this->fakeGithub();
         $r = $this->actingAs($this->admin())->get('/system-update');
-        $r->assertOk()->assertSee('Update available')->assertSee('1.2.0')->assertSee('1.3.0')->assertSee('Release v1.3.0')
-            ->assertSee('signage-player.apk')->assertSee('4.2 MB')->assertSee('git fetch --tags', false)->assertSee('git checkout v1.3.0', false)
-            ->assertSee('Run update to v1.3.0')->assertSee('Earlier releases')->assertSee('v1.1.1');
-        // release notes are escaped, never executed
-        $r->assertDontSee('<script>alert(1)</script>', false)->assertSee('&lt;script&gt;', false);
+        $r->assertOk()->assertSee('Update available')->assertSee('1.2.0')->assertSee('1.3.0')->assertSee('Update to v1.3.0')
+            ->assertSee('https://github.com/kevindb23/SmartPole/releases/tag/v1.3.0', false);
+        // the page stays small: no notes, downloads, history or checklist
+        $r->assertDontSee('Release notes body')->assertDontSee('signage-player.apk')->assertDontSee('Earlier releases')->assertDontSee('Preflight')->assertDontSee('Update by hand')->assertDontSee('<script>alert(1)</script>', false);
     }
 
     public function test_up_to_date(): void
     {
         $this->fakeGithub($this->release('v1.2.0'));
-        $this->actingAs($this->admin())->get('/system-update')->assertOk()->assertSee('Up to date')->assertDontSee('Run update to');
+        $this->actingAs($this->admin())->get('/system-update')->assertOk()->assertSee('Up to date')->assertDontSee('Update to v');
     }
 
     public function test_installed_newer_than_latest_counts_as_up_to_date(): void
@@ -97,8 +96,7 @@ class SystemUpdateTest extends FeatureTestCase
     public function test_timeout_and_offline_never_break_the_page(): void
     {
         Http::fake(fn () => throw new ConnectionException('cURL error 28: timed out'));
-        $this->actingAs($this->admin())->get('/system-update')->assertOk()->assertSee('Could not check')->assertSee('could not be reached')
-            ->assertSee('git fetch --tags', false);
+        $this->actingAs($this->admin())->get('/system-update')->assertOk()->assertSee('Could not check')->assertSee('could not be reached');
     }
 
     public function test_bad_tag_is_reported(): void
@@ -170,8 +168,7 @@ class SystemUpdateTest extends FeatureTestCase
     {
         $this->fakeGithub();
         $admin = $this->admin();
-        $this->actingAs($admin)->post('/system-update/run', ['tag' => 'v1.3.0'])->assertSessionHasErrors('confirm');
-        $this->actingAs($admin)->post('/system-update/run', ['tag' => 'main; rm -rf /', 'confirm' => 1])->assertSessionHasErrors('tag');
+                $this->actingAs($admin)->post('/system-update/run', ['tag' => 'main; rm -rf /', 'confirm' => 1])->assertSessionHasErrors('tag');
         $this->actingAs($admin)->post('/system-update/run', ['tag' => '--upload-pack=x', 'confirm' => 1])->assertSessionHasErrors('tag');
     }
 
@@ -185,7 +182,7 @@ class SystemUpdateTest extends FeatureTestCase
         $this->app->instance(Shell::class, $fake);
         $this->app->forgetInstance(Updater::class);
         $admin = $this->admin();
-        $this->actingAs($admin)->get('/system-update')->assertSee('cannot be started from this page');
+        $this->actingAs($admin)->get('/system-update')->assertSee('php artisan signage:update');
         $this->actingAs($admin)->post('/system-update/run', ['tag' => 'v1.3.0', 'confirm' => 1])
             ->assertRedirect('/system-update')->assertSessionHasErrors('run');
     }

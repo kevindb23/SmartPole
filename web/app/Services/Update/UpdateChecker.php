@@ -97,7 +97,7 @@ class UpdateChecker
             $ssl = $this->connectError !== null && (str_contains($this->connectError, 'cURL error 60') || str_contains($this->connectError, 'cURL error 77') || stripos($this->connectError, 'SSL certificate') !== false);
 
             return $ssl
-                ? ['error' => 'ssl', 'message' => 'GitHub could not be reached because PHP cannot verify the TLS certificate (no CA bundle). Set curl.cainfo in php.ini, or SIGNAGE_CA_BUNDLE in .env to a cacert.pem file.'] + $base
+                ? ['error' => 'ssl', 'message' => 'PHP cannot verify the TLS certificate (set SIGNAGE_CA_BUNDLE).'] + $base
                 : ['error' => 'offline', 'message' => 'GitHub could not be reached. Check the internet connection of this server.'] + $base;
         }
         if ($r->status() === 404) {

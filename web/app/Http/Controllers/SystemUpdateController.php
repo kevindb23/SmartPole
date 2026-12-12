@@ -14,18 +14,14 @@ class SystemUpdateController extends Controller
     public function index()
     {
         $result = $this->checker->check();
-        $tag = $result['release']['tag'] ?? 'vX.Y.Z';
         [$canRun, $why] = $this->updater->webRunnable();
 
         return view('system-update.index', [
             'result' => $result,
-            'history' => $this->checker->history(),
-            'commands' => $this->updater->manualCommands($tag),
             'canRun' => $canRun,
             'cannotRunReason' => $why,
             'state' => $this->updater->status(),
             'log' => $this->updater->logTail(),
-            'preflight' => $this->updater->preflight(),
         ]);
     }
 
@@ -43,9 +39,7 @@ class SystemUpdateController extends Controller
     {
         $data = $request->validate([
             'tag' => ['required', 'string', 'max:64', 'regex:'.Updater::TAG_PATTERN],
-            'confirm' => ['accepted'],
-            'backup' => ['nullable', 'boolean'],
-        ], ['confirm.accepted' => 'Tick the box to confirm that you want to update now.']);
+        ]);
 
         [$can, $why] = $this->updater->webRunnable();
         if (! $can) {
@@ -56,10 +50,10 @@ class SystemUpdateController extends Controller
         }
         $checks = $this->updater->preflight();
         if (! $this->updater->preflightOk($checks)) {
-            return redirect()->route('system-update.index')->withErrors(['run' => 'The preflight checks failed, so nothing was started. See the checklist below.']);
+            return redirect()->route('system-update.index')->withErrors(['run' => 'The preflight checks failed, so nothing was started.']);
         }
 
-        $secret = $this->updater->startInBackground($data['tag'], $request->boolean('backup', true));
+        $secret = $this->updater->startInBackground($data['tag'], true);
 
         return redirect()->route('system-update.index')->with('status', 'The update to '.$data['tag'].' was started.')->with('bypass', $secret);
     }
