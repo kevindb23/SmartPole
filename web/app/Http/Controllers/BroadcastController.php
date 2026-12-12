@@ -7,6 +7,7 @@ use App\Models\Device;
 use App\Models\DeviceTask;
 use App\Models\Playlist;
 use App\Services\BroadcastDispatcher;
+use App\Services\ManifestBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -94,6 +95,8 @@ class BroadcastController extends Controller
             'tab' => $tab,
             'layouts' => $layouts,
             'zones' => $zones,
+            'editor' => $this->editorData($broadcast, $playlists),
+            'screenPresets' => config('signage.screen_presets'),
             'loopbackPlaylists' => $playlists->where('kind', Playlist::LOOPBACK)->values(),
             'advertisingPlaylists' => $playlists->where('kind', Playlist::ADVERTISING)->values(),
             'devices' => Device::where('account_id', $account)->whereNotNull('activated_at')->orderBy('name')->get(),
@@ -156,7 +159,7 @@ class BroadcastController extends Controller
 
         DB::transaction(function () use ($broadcast, $data, $count) {
             $broadcast->update(['layout' => $data['layout']]);
-            DB::table('broadcast_zone_playlists')->where('broadcast_id', $broadcast->id)->where('zone', '>=', $count)->delete();
+            DB::table('broadcast_zone_playlists')->where('broadcast_id', $broadcast->id)->where('zone', '>=', $count)->where('zone', '<', Broadcast::CUSTOM_ZONE_OFFSET)->delete();
             $this->dispatcher->bumpIfPlaying($broadcast);
         });
 
@@ -186,7 +189,7 @@ class BroadcastController extends Controller
         }
 
         DB::transaction(function () use ($broadcast, $zones) {
-            DB::table('broadcast_zone_playlists')->where('broadcast_id', $broadcast->id)->delete();
+            DB::table('broadcast_zone_playlists')->where('broadcast_id', $broadcast->id)->where('zone', '<', Broadcast::CUSTOM_ZONE_OFFSET)->delete();
             $rows = [];
             foreach ($zones as $z => $ids) {
                 foreach (array_values(array_unique((array) $ids)) as $pos => $pid) {
@@ -200,6 +203,161 @@ class BroadcastController extends Controller
         });
 
         return redirect()->route('broadcasts.show', ['broadcast' => $broadcast, 'tab' => 'content'])->with('status', 'Content saved.');
+    }
+
+    /** Screen size, layout mode, custom zones, content and focus box, saved together by the layout editor (JSON or form). */
+    public function screen(Request $request, int $broadcast)
+    {
+        $broadcast = $this->find($request, $broadcast);
+        $presets = config('signage.screen_presets');
+        $min = (int) config('signage.screen_min');
+        $max = (int) config('signage.screen_max');
+        $maxZones = (int) config('signage.max_custom_zones');
+
+        $v = validator($request->all(), [
+            'layout_mode' => ['required', Rule::in(['preset', 'custom'])],
+            'screen_preset' => ['required', Rule::in(array_merge(array_keys($presets), ['custom']))],
+            'screen_width' => ['nullable', 'integer', "between:$min,$max"],
+            'screen_height' => ['nullable', 'integer', "between:$min,$max"],
+            'focus_mode' => ['nullable', Rule::in(['none', 'fit', 'center'])],
+            'focus_zone' => ['nullable', 'integer', 'between:0,63'],
+            'zones' => ['nullable', 'array', "max:$maxZones"],
+            'zones.*.id' => ['required', 'integer', 'between:0,63', 'distinct'],
+            'zones.*.name' => ['required', 'string', 'min:1', 'max:40', 'regex:/^[^\x00-\x1f<>]+$/u'],
+            'zones.*.x' => ['required', 'numeric', 'between:0,100'],
+            'zones.*.y' => ['required', 'numeric', 'between:0,100'],
+            'zones.*.w' => ['required', 'numeric', 'between:2,100'],
+            'zones.*.h' => ['required', 'numeric', 'between:2,100'],
+            'zones.*.z' => ['nullable', 'integer', 'between:0,99'],
+            'zones.*.fit' => ['nullable', Rule::in(['contain', 'cover', 'stretch'])],
+            'zones.*.loopback' => ['nullable', 'array'],
+            'zones.*.loopback.*' => ['integer'],
+            'zones.*.advertising' => ['nullable', 'array'],
+            'zones.*.advertising.*' => ['integer'],
+        ]);
+        $v->after(function ($v) use ($request, $presets) {
+            if ($request->input('screen_preset') === 'custom' && (! $request->filled('screen_width') || ! $request->filled('screen_height'))) {
+                $v->errors()->add('screen_width', 'Enter a width and a height for a custom screen.');
+            }
+            foreach ((array) $request->input('zones', []) as $i => $z) {
+                if (is_array($z) && isset($z['x'], $z['w'], $z['y'], $z['h']) && is_numeric($z['x']) && is_numeric($z['w']) && is_numeric($z['y']) && is_numeric($z['h'])) {
+                    if ((float) $z['x'] + (float) $z['w'] > 100.0001) {
+                        $v->errors()->add("zones.$i.w", 'A box must stay inside the screen (x plus width is over 100 percent).');
+                    }
+                    if ((float) $z['y'] + (float) $z['h'] > 100.0001) {
+                        $v->errors()->add("zones.$i.h", 'A box must stay inside the screen (y plus height is over 100 percent).');
+                    }
+                }
+            }
+            if ($request->input('layout_mode') === 'custom' && count((array) $request->input('zones', [])) < 1) {
+                $v->errors()->add('zones', 'Add at least one box.');
+            }
+        });
+        if ($v->fails()) {
+            return response()->json(['message' => $v->errors()->first(), 'errors' => $v->errors()], 422);
+        }
+        $d = $v->validated();
+
+        $preset = $d['screen_preset'];
+        $w = $preset === 'custom' ? (int) $d['screen_width'] : (int) $presets[$preset]['w'];
+        $h = $preset === 'custom' ? (int) $d['screen_height'] : (int) $presets[$preset]['h'];
+        $mode = $d['layout_mode'];
+        $zones = [];
+        $assign = [];
+        foreach (($mode === 'custom' ? ($d['zones'] ?? []) : []) as $z) {
+            $zones[] = [
+                'id' => (int) $z['id'], 'name' => trim($z['name']),
+                'x' => round((float) $z['x'], 3), 'y' => round((float) $z['y'], 3), 'w' => round((float) $z['w'], 3), 'h' => round((float) $z['h'], 3),
+                'z' => (int) ($z['z'] ?? 0), 'fit' => $z['fit'] ?? 'contain',
+            ];
+            foreach (['loopback', 'advertising'] as $kind) {
+                foreach (array_values(array_unique($z[$kind] ?? [])) as $pid) {
+                    $assign[] = [(int) $z['id'], (int) $pid, $kind];
+                }
+            }
+        }
+        $ids = collect($assign)->pluck(1)->unique()->values();
+        $found = Playlist::where('account_id', $broadcast->account_id)->whereIn('id', $ids)->get()->keyBy('id');
+        if ($found->count() !== $ids->count()) {
+            return response()->json(['message' => 'One or more playlists were not found.'], 422);
+        }
+        foreach ($assign as [, $pid, $kind]) {
+            if ($found[$pid]->kind !== ($kind === 'advertising' ? Playlist::ADVERTISING : Playlist::LOOPBACK)) {
+                return response()->json(['message' => 'A playlist is in the wrong list (loopback or advertising).'], 422);
+            }
+        }
+
+        $focusMode = $d['focus_mode'] ?? 'none';
+        $focusZone = $d['focus_zone'] ?? null;
+        $zoneIds = $mode === 'custom'
+            ? collect($zones)->pluck('id')->all()
+            : array_keys(($layouts = config('signage.layouts'))[$broadcast->layout]['zones'] ?? $layouts['full']['zones']);
+        if ($focusMode !== 'none' && ($focusZone === null || ! in_array((int) $focusZone, $zoneIds, true))) {
+            return response()->json(['message' => 'The focus box must be one of the boxes of this layout.'], 422);
+        }
+        if ($focusMode === 'none') {
+            $focusZone = null;
+        }
+
+        DB::transaction(function () use ($broadcast, $mode, $preset, $w, $h, $zones, $assign, $found, $focusMode, $focusZone) {
+            $broadcast->update([
+                'layout_mode' => $mode, 'screen_preset' => $preset, 'screen_width' => $w, 'screen_height' => $h,
+                'focus_mode' => $focusMode, 'focus_zone' => $focusZone,
+            ] + ($mode === 'custom' ? ['custom_zones' => $zones] : []));
+            if ($mode === 'custom') {
+                $off = Broadcast::CUSTOM_ZONE_OFFSET;
+                DB::table('broadcast_zone_playlists')->where('broadcast_id', $broadcast->id)->where('zone', '>=', $off)->delete();
+                $rows = [];
+                $pos = [];
+                foreach ($assign as [$zid, $pid]) {
+                    $pos[$zid] = $pos[$zid] ?? 0;
+                    $rows[] = ['broadcast_id' => $broadcast->id, 'zone' => $zid + $off, 'playlist_id' => $pid, 'position' => $pos[$zid]++];
+                }
+                if ($rows) {
+                    DB::table('broadcast_zone_playlists')->insert($rows);
+                }
+            }
+            $this->dispatcher->bumpIfPlaying($broadcast);
+        });
+
+        return response()->json(['saved' => true, 'message' => 'Layout saved.', 'version' => (int) $broadcast->fresh()->version]);
+    }
+
+    /** Data the layout editor needs: both layout kinds as percentage zones plus the content assigned to each. */
+    private function editorData(Broadcast $broadcast, $playlists): array
+    {
+        $manifest = app(ManifestBuilder::class);
+        $by = $broadcast->zonePlaylists()->get()->groupBy(fn ($p) => $p->pivot->zone);
+        $custom = [];
+        foreach ((array) $broadcast->custom_zones as $z) {
+            $rows = $by->get($z['id'] + Broadcast::CUSTOM_ZONE_OFFSET, collect());
+            $custom[] = $z + ['loopback' => $rows->where('kind', Playlist::LOOPBACK)->pluck('id')->values()->all(), 'advertising' => $rows->where('kind', Playlist::ADVERTISING)->pluck('id')->values()->all()];
+        }
+        $presetZones = [];
+        $layouts = config('signage.layouts');
+        $layout = $layouts[$broadcast->layout] ?? $layouts['full'];
+        foreach ($layout['zones'] as $i => $r) {
+            $rows = $by->get($i, collect());
+            $presetZones[] = ['id' => $i, 'name' => 'Zone '.($i + 1), 'x' => (float) $r[0], 'y' => (float) $r[1], 'w' => (float) $r[2], 'h' => (float) $r[3], 'z' => 0, 'fit' => 'contain',
+                'loopback' => $rows->where('kind', Playlist::LOOPBACK)->pluck('id')->values()->all(), 'advertising' => $rows->where('kind', Playlist::ADVERTISING)->pluck('id')->values()->all()];
+        }
+
+        return [
+            'mode' => $broadcast->layout_mode,
+            'preset' => $broadcast->screen_preset,
+            'width' => (int) $broadcast->screen_width,
+            'height' => (int) $broadcast->screen_height,
+            'focusMode' => $broadcast->focus_mode,
+            'focusZone' => $broadcast->focus_zone,
+            'customZones' => $custom,
+            'presetZones' => $presetZones,
+            'playlists' => $playlists->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind])->values()->all(),
+            'maxZones' => (int) config('signage.max_custom_zones'),
+            'min' => (int) config('signage.screen_min'),
+            'max' => (int) config('signage.screen_max'),
+            'screenPresets' => collect(config('signage.screen_presets'))->map(fn ($p, $k) => ['key' => $k, 'label' => $p['label'], 'w' => $p['w'], 'h' => $p['h']])->values()->all(),
+            'saveUrl' => route('broadcasts.screen', $broadcast),
+        ];
     }
 
     public function devices(Request $request, int $broadcast)

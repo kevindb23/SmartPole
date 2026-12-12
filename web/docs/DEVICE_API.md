@@ -57,6 +57,16 @@ Returns what to play (`Cache-Control: no-store`):
  "files":[{"uuid":"...","size":80,"sha256":"...","url":"https://host/api/device/media/<uuid>"}]}
 ```
 - `rect` = `[x,y,w,h]` in percent of the screen. Zone 0 is the main zone.
+#### Custom layouts
+`broadcast` also has `layout_mode` (`preset|custom`), `screen` (`{width,height}` design size in px), `focus` (`{zone,mode}`, mode `none|fit|center`) and, per zone, `name`, `x,y,w,h` (percent of the design screen, same numbers as `rect`), `z` (stacking, higher on top) and `fit` (`contain|cover|stretch`). For custom layouts `layout` is `"custom"` and `index` is the zone id (not necessarily 0..n-1). Presets send the same fields so a player can use one code path; old players keep reading `rect`.
+```json
+"broadcast":{"id":1,"name":"Kiosk","layout":"custom","layout_mode":"custom",
+  "screen":{"width":1920,"height":1080},"focus":{"zone":1,"mode":"fit"},
+  "zones":[{"index":0,"name":"Main","rect":[0,0,100,100],"x":0,"y":0,"w":100,"h":100,"z":0,"fit":"cover","loopback":[],"advertising":[]},
+           {"index":1,"name":"Offer","rect":[30,30,40,40],"x":30,"y":30,"w":40,"h":40,"z":1,"fit":"contain","loopback":[PLAYLIST],"advertising":[]}]}
+```
+Rendering rules, focus scaling formulas and test cases: `docs/PLAYER_CUSTOM_LAYOUTS.md`. In short: pixels = percent / 100 x canvas; draw by ascending `z`; with focus `fit` the canvas is scaled by `min(Dw/fw, Dh/fh)`, with `center` by `max(Dw/W, Dh/H)`, and the focus zone is centred on the display.
+
 - PLAYLIST = `{"id","name","mix":false,"tracks":[TRACK]}`; if `mix` is true shuffle track order per loop.
 - TRACK = `{id, source: file|url|widget, name, type, duration, resume, mute_others, interval_min, date_from, date_to, time_from, time_to, weekdays, + uuid | url | widget}`.
   - `type`: `video, audio, picture, web, youtube` (source file/url) or `widget`. For `web` files (zip) download, unpack locally and open `index.html`; the server never unpacks.

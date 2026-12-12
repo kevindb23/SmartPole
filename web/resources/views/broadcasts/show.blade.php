@@ -1,5 +1,8 @@
 @extends('layouts.app')
 @section('title', $broadcast->name)
+@php
+  $trail = [['Broadcasts', route('broadcasts.index')], [$broadcast->name, null]];
+@endphp
 @section('content')
 @php
   $manage = auth()->user()->hasPermission('broadcasts.manage');
@@ -11,7 +14,6 @@
   $onlineCount = $mine->filter(fn($d) => $d->isOnline())->count();
   $playing = $broadcast->status === 'playing';
 @endphp
-<div class="crumbs"><a href="{{ route('broadcasts.index') }}">Broadcasts</a> / {{ $broadcast->name }}</div>
 <div class="page-head"><h1>{{ $broadcast->name }} <x-badge :status="$broadcast->status"/></h1></div>
 @include('partials.tabs', ['tabs' => $tabs, 'current' => $tab])
 
@@ -45,9 +47,10 @@
 </section>
 
 @elseif($tab === 'content')
+@include('broadcasts._layout-editor')
 <section class="panel">
-  <h2>Layout</h2>
-  <form method="POST" action="{{ route('broadcasts.layout', $broadcast) }}">
+  <h2>Preset layouts</h2>
+  <form method="POST" id="layout-form" action="{{ route('broadcasts.layout', $broadcast) }}">
     @csrf @method('PUT')
     <fieldset style="border:0;padding:0" @disabled(!$manage)>
     <div class="layouts">
@@ -156,4 +159,6 @@
 </section>
 @endif
 @endsection
-@push('scripts')<script src="{{ \App\Support\Assets::url('js/broadcasts.js') }}" defer></script>@endpush
+@push('scripts')<script src="{{ \App\Support\Assets::url('js/broadcasts.js') }}" defer></script>
+@if($tab === 'content')<script src="{{ \App\Support\Assets::url('js/layout-math.js') }}" defer></script><script src="{{ \App\Support\Assets::url('js/layout-editor.js') }}" defer></script>@endif
+@endpush

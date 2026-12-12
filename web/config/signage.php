@@ -14,6 +14,19 @@ return [
         'main_side_bar' => ['name' => 'Main, sidebar and bottom bar', 'zones' => [[0,0,75,85],[75,0,25,85],[0,85,100,15]]],
     ],
 
+    // Design screen sizes for the layout editor. 'custom' lets the user type width and height (160 to 7680 each).
+    'screen_presets' => [
+        '1920x1080' => ['label' => '1920 x 1080 landscape (Full HD)', 'w' => 1920, 'h' => 1080],
+        '1080x1920' => ['label' => '1080 x 1920 portrait',            'w' => 1080, 'h' => 1920],
+        '1280x720'  => ['label' => '1280 x 720 landscape (HD)',       'w' => 1280, 'h' => 720],
+        '800x1280'  => ['label' => '800 x 1280 small tablet portrait', 'w' => 800,  'h' => 1280],
+        '1280x800'  => ['label' => '1280 x 800 tablet landscape',     'w' => 1280, 'h' => 800],
+        '480x800'   => ['label' => '480 x 800 small portrait',        'w' => 480,  'h' => 800],
+    ],
+    'screen_min' => 160,
+    'screen_max' => 7680,
+    'max_custom_zones' => 12,
+
     'pair_code_ttl_minutes' => 15,
     'poll_seconds' => 30,
     'pair_poll_seconds' => 4,
