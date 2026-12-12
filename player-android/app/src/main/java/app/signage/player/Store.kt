@@ -14,7 +14,7 @@ class Store(ctx: Context) {
     val manifestFile = File(ctx.filesDir, "manifest.json")
 
     var baseUrl: String
-        get() = sp.getString("base", "") ?: ""
+        get() = sp.getString("base", null)?.takeIf { it.isNotBlank() } ?: BuildConfig.DEFAULT_SERVER_URL.trimEnd('/')
         set(v) = sp.edit().putString("base", v).apply()
     var token: String?
         get() = sp.getString("token", null)

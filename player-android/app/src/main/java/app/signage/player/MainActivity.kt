@@ -137,7 +137,7 @@ class MainActivity : Activity() {
         pairing.addView(text("In the web dashboard open Devices, press Activate device and enter this code.", 20f, Color.WHITE).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
         pairStatus = text("", 16f, Color.parseColor("#9CA3AF")).apply { setPadding(0, dp(16), 0, dp(16)); gravity = Gravity.CENTER }
         pairing.addView(pairStatus)
-        pairChange = flatButton("Change server").apply { setOnClickListener { openMenu() } }
+        pairChange = flatButton("Change server").apply { visibility = View.GONE; setOnClickListener { openMenu() } }
         val acct = flatButton("Sign in or create account").apply { setOnClickListener { account.open() } }
         pairing.addView(acct, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
         pairing.addView(pairChange, LinearLayout.LayoutParams(-2, -2))
@@ -232,7 +232,7 @@ class MainActivity : Activity() {
             val c = ui.duid ?: "------"
             codeText.text = if (c.length == 6) c.substring(0, 3) + " " + c.substring(3) else c
             pairStatus.text = (ui.message ?: "Waiting for activation...") + "\n" + engine.store.baseUrl
-            if (!menuOpen) pairChange.requestFocus()
+            if (!menuOpen) pairing.requestFocus()
         }
     }
 
