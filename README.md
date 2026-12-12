@@ -35,6 +35,8 @@ This README is the complete installation guide for the web app on Linux. For a q
 14. [Connect the Android player](#14-connect-the-android-player)
 15. [Troubleshooting](#15-troubleshooting)
 16. [What was verified](#16-what-was-verified)
+17. [Email setup and verification](#17-email-setup-and-verification)
+18. [Users, roles and account types](#18-users-roles-and-account-types)
 
 Replace `YOUR_DOMAIN` with your host name and `CHANGE_ME_STRONG_PASSWORD` with a strong password you generate yourself (for example `openssl rand -base64 24`). Every command below that starts with `sudo` is run as a normal user with sudo rights.
 
@@ -45,6 +47,7 @@ Replace `YOUR_DOMAIN` with your host name and `CHANGE_ME_STRONG_PASSWORD` with a
 - Laravel 13 on PHP 8.3 or newer (`composer.json` requires `^8.3`).
 - **No Node.js or npm is needed.** The pages are plain Blade views with CSS and JavaScript already in `web/public/`. There is no Vite build to run.
 - **No queue worker and no cron job are needed.** Nothing in the app dispatches queued jobs or scheduled tasks. `QUEUE_CONNECTION=database` is only a default in `.env.example`; leave it, no worker is required.
+- Sign-up needs working outbound email (verification code and link), see [section 17](#17-email-setup-and-verification). Accounts, roles and limits are explained in [section 18](#18-users-roles-and-account-types).
 - Sessions and cache use the database (`SESSION_DRIVER=database`, `CACHE_STORE=database`), so the migrations must be run.
 - Uploaded media is stored on the local disk under `web/storage/app/private/media/<account id>/<uuid>`. Back up `web/storage/app/` together with the database. Screenshots and logs requested from devices go to `web/storage/app/private/device-files/`. There is no public disk and no `storage:link` is needed.
 - Upload limit in the app: 2 GB per file (`web/config/signage.php`, `max_upload_kb`). The web server and PHP limits must be raised to match, see [section 7](#7-php-settings-for-large-uploads) and the web server sections.
@@ -309,7 +312,9 @@ Create the tables:
 php artisan migrate --force
 ```
 
-**Do not seed in production.** `php artisan migrate --seed` and `db:seed` create a demo account with a publicly known login (`demo@example.com` / `password`). Instead open `https://YOUR_DOMAIN/register` after the site is up and create your own owner account. The first account you register is a normal owner account; there is no separate admin role to create. Anyone who can reach `/register` can create another owner account, so restrict access to the site (firewall, VPN or an Nginx `allow`/`deny` on `/register`) once your accounts exist.
+**Do not seed in production.** `php artisan migrate --seed` and `db:seed` create a demo administrator with a publicly known login (`demo@example.com` / `password`). Instead open `https://YOUR_DOMAIN/register` after the site is up and register. **The first account ever registered becomes the administrator** and is verified automatically (mail may not be set up yet). Everyone who registers after that is a self-registered owner who must verify their email, and cannot see the Users module. Create more administrators from the Users module, or on the server with `php artisan signage:make-admin you@example.com`. Anyone who can reach `/register` can create a self-registered account, so set up email first (section 17) and restrict access to the site if it should stay private.
+
+Set the mail variables in `.env` (section 17) before you go live, then run `php artisan config:cache`.
 
 Cache the configuration for speed (see the note on trusted proxies in section 10 before using it behind a load balancer):
 
@@ -673,11 +678,13 @@ sudo -u www-data touch storage/app/private/.write-test && sudo -u www-data rm st
 
 Then in a browser: open `https://YOUR_DOMAIN/register`, create your owner account, go to **Files**, and upload a small mp4. Download it again. To test the large-file limits, upload a file a little larger than 100 MB: it should succeed (a failing upload usually points to the limits in sections 7 to 9, see Troubleshooting).
 
-Remember the registered account is yours: the demo account is not created because you did not seed.
+Remember the first registered account is the administrator: the demo account is not created because you did not seed. Register a second test account to see the email verification (with `MAIL_MAILER=log` the code is in `storage/logs/laravel.log`).
 
 ---
 
 ## 13. Updating
+
+Upgrading from v1.0.0 to v1.1.0 only needs the normal steps below. `php artisan migrate` adds the role and verification columns and backfills existing data: the oldest top-level account becomes the administrator, other top-level accounts become owners, existing team members stay members, and **every existing account is marked verified** so nobody is locked out. Configure mail (section 17) before new people register.
 
 ```bash
 cd /var/www/signage
@@ -702,7 +709,7 @@ The player is an Android app (`player-android/`). The release APK is attached to
 
 1. Install the APK on the TV box, stick or tablet (allow installs from unknown sources, or `adb install -r signage-player.apk`).
 2. Open **Signage Player**. On first start it asks for the server address ("Connect to a server"). Enter the address of your server, for example `https://YOUR_DOMAIN`. You can change it later with **Change server** or the on-screen menu. For provisioning over adb: `adb shell am start -n app.signage.player/.MainActivity --es server_url https://YOUR_DOMAIN`.
-3. The screen now shows a **6-digit pairing code**.
+3. The screen now shows a **6-digit pairing code**. (The player API also supports sign-up, email verification and sign-in directly from the TV, see `web/docs/DEVICE_API.md`, section "Account sign-up and sign-in from the player".)
 4. In the dashboard go to **Devices**, press **Activate device**, and enter the code and a name. The screen then receives its content.
 
 About HTTP and HTTPS: the app allows cleartext HTTP (`usesCleartextTraffic` is on) so a trial on a local network works, for example `http://192.168.1.10`. The player does **not** follow redirects on its API calls, so if your site redirects HTTP to HTTPS, enter the final `https://` address, not the `http://` one. Use HTTPS for anything beyond a trusted LAN, because the device token and the media are otherwise unencrypted. If the Nginx or Apache site uses a self-signed certificate the player will not trust it: use a certificate from a public CA such as Let's Encrypt.
@@ -759,6 +766,117 @@ Checked on a development machine (Windows, PHP 8.3.37, Composer 2.9.5, SQLite):
 - The migrations were read for MySQL and MariaDB compatibility (standard column types, `utf8mb4` safe key lengths, JSON columns, foreign keys), but were **not run** against MySQL or MariaDB.
 
 Not executed here, taken from the distributions' and projects' documentation: every package-manager command, the Ondrej, Sury and Remi repository setup, the SELinux and firewall commands, the Nginx and Apache configurations (read against the official docs, not run through `nginx -t` or `apachectl configtest`), Certbot, and the Arch and openSUSE paths. Those two are the least certain; check the paths with `php --ini` and the `listen =` line of your pool. If a step fails on your distribution, please open an issue with the error text.
+
+---
+
+## 17. Email setup and verification
+
+### How verification works
+
+- Self-registration sends one email with a **6 digit code** and a **signed link**. Until the address is verified, the account can only reach the "Verify your email" page, resend, and sign out; every other page redirects there (JSON endpoints answer 403).
+- The code is random, stored only as a keyed hash, valid for 15 minutes, and invalid after 5 wrong attempts. The link is valid for 60 minutes and works even in a browser where the person is not signed in. A used, expired or changed link shows an explanatory page.
+- Resend is limited to one email per 60 seconds and 5 per hour per account. A new code replaces the previous one.
+- The first account on a fresh install, accounts created by an administrator, team members added by an owner, and accounts promoted with `signage:make-admin` are verified without an email.
+- The timings are in `web/config/signage.php` (`verification`).
+- If the email cannot be sent, registration still works: the person sees the verify page with an error and a Resend button, and the failure is written to `storage/logs/laravel.log` (the code itself is never logged).
+
+### Development: the log mailer
+
+With `MAIL_MAILER=log` (the default in `.env.example`) no email is sent. The full message, including the code and link, is written to `web/storage/logs/laravel.log`:
+
+```bash
+grep -A6 "verification code" /var/www/signage/web/storage/logs/laravel.log | tail -20
+```
+
+### Production: SMTP
+
+Use the SMTP details from your mail provider (any transactional mail service or your own mail server works). Placeholders only here, never commit real values:
+
+```ini
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_SCHEME=null
+MAIL_USERNAME=your-smtp-username
+MAIL_PASSWORD=your-smtp-password
+MAIL_FROM_ADDRESS="noreply@YOUR_DOMAIN"
+MAIL_FROM_NAME="${APP_NAME}"
+```
+
+Port 587 uses STARTTLS (`MAIL_SCHEME=null`). For implicit TLS on port 465 set `MAIL_PORT=465` and `MAIL_SCHEME=smtps`. Mail is sent immediately while the request runs (`QUEUE_CONNECTION` is not used for it), so no queue worker is needed. Run `php artisan config:cache` after editing `.env`.
+
+Test the settings without registering anyone:
+
+```bash
+cd /var/www/signage/web
+php artisan tinker --execute="Mail::raw('Test from the signage server', fn (\$m) => \$m->to('you@example.com')->subject('Mail test'));"
+```
+
+No output means it was accepted by the SMTP server; an exception tells you what failed (host, port, TLS or login).
+
+### Deliverability
+
+- Send from an address on a domain you control (`MAIL_FROM_ADDRESS`), not a free webmail address.
+- Publish an **SPF** record that includes your provider, enable **DKIM** signing at the provider, and add a **DMARC** record (`v=DMARC1; p=none; rua=mailto:you@YOUR_DOMAIN` is a safe start). Your provider's dashboard lists the exact DNS records.
+- Make sure the server can reach the SMTP port (outbound 587 or 465 may be blocked by some hosting providers).
+- Verification emails often land in spam at first: the verify page tells people to check the spam folder.
+
+---
+
+## 18. Users, roles and account types
+
+Every user has a **role** (`admin`, `owner`, `member`) and a **source** (`signup`, `admin`, `team`). Together they give four types, shown as the Type column in the Users module:
+
+| Type | Role / source | Created by | Account | Access |
+|---|---|---|---|---|
+| Administrator | admin / admin | the first registration, an administrator, or `signage:make-admin` | own account | everything in their own account, plus the Users module |
+| Self-registered | owner / signup | the register page | own separate account | everything in their own account; lower limits; no Users module; cannot see any other account |
+| Admin-created | member / admin | an administrator, in Users | the administrator's account | only what the role preset or ticked permissions allow |
+| Team member | member / team | an account owner, in Profile > Users | that owner's account | only the permissions the owner ticked |
+
+Self-registration never creates an administrator, except the very first account on an empty installation. Data is separated by account: a self-registered owner can never see the administrator's data and the other way round.
+
+### Permissions
+
+Owners and administrators have all permissions inside their own account. Members only have what they were granted (browsing pages is always allowed).
+
+| Permission | Allows | Viewer | Operator | Manager |
+|---|---|---|---|---|
+| `devices.view` | View devices | yes | yes | yes |
+| `devices.manage` | Activate, edit, remove devices, send commands | no | yes | yes |
+| `files.manage` | Upload and delete files | no | yes | yes |
+| `playlists.manage` | Create and edit playlists and apps | no | yes | yes |
+| `broadcasts.manage` | Create, edit, play and stop broadcasts | no | no | yes |
+
+Presets are defined in `web/config/signage.php` under `role_presets` and can be changed. When creating an admin-created user you pick a preset and can tick extra permissions; both are added together.
+
+### Defaults and limits
+
+Self-registered accounts start with the limits in `config/signage.php`, overridable in `.env`:
+
+```ini
+SIGNAGE_SIGNUP_DEVICE_LIMIT=3     # devices per account (default 3)
+SIGNAGE_SIGNUP_QUOTA_MB=1024      # storage in MB (default 1024)
+```
+
+Administrators change the device limit and storage quota of any account owner in Users > the user > Limits. Other accounts keep the database defaults (10 devices, 1 GB).
+
+### The Users module (administrators only)
+
+- List with search, filters (type, verified, suspended), paging, and bulk Suspend and Delete. Columns: name, email, type, role, account, email verified, status, devices, storage, registered, last sign-in.
+- Create user: a staff user in your account (with a preset), or another administrator. The initial password can be generated; it is shown once after saving, kept hashed, and never logged.
+- Edit: details, role (administrators and owners), permissions (members), manual "mark verified", "resend verification email", suspend or re-enable, delete.
+- Suspended users cannot sign in and are signed out on their next request. Suspending an owner also blocks their team members.
+- Deleting an account owner permanently removes their devices, files (also from disk), playlists, broadcasts and team members. You cannot delete, suspend or demote yourself, and the last administrator can never be removed or demoted.
+
+### Create an administrator from the command line
+
+```bash
+cd /var/www/signage/web
+php artisan signage:make-admin admin@YOUR_DOMAIN "Admin Name"    # prompts for the password
+```
+
+If the email already belongs to a top-level user, that user is promoted instead.
 
 ## License
 
