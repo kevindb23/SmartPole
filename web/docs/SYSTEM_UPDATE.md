@@ -49,3 +49,10 @@ Without either, run `php artisan signage:update` as the deploy user. Progress is
 Status JSON: `GET /system-update/status` (administrators only, reachable in maintenance mode) returns `state`, `step`, `step_index`, `total`, `percent`, `message`, `target`, `from`, `failed_step`, `error`, `finished_at` and the log tail. It never contains secrets or paths.
 
 Steps and weights (they add up to 100): checking the server 5, database backup 10, maintenance mode on 3, fetching the release 15, switching version 7, installing dependencies 35, migrating 8, rebuilding caches 8, fetching the player app 6, maintenance mode off 3.
+
+## Troubleshooting
+
+- **"Git refuses to run for the web user here (dubious ownership)"**: the folder is owned by the deploy user and git does not trust it for the web user. The update already passes `safe.directory` for its own git commands, so this appears only when git is run some other way. As root, once: `sudo git config --system --add safe.directory /var/www/signage` (use your install path).
+- **"git cannot read its configuration or the .git folder"**: check the owner and permissions of `.git` and that the web user has a readable HOME. The update uses `storage/app/update/home` as HOME when the web user has none.
+- **"This installation is not a git checkout"** appears only when there is really no `.git` folder. Any other git error is shown with its own reason.
+- **A failed update from earlier keeps showing**: the page shows a failure only for the current attempt: not when it is older than a day, older than the last successful update (`storage/app/update/last.json`), or aimed at the installed version. Each run starts with a fresh `status.json`; if the file is owned by another user the updater deletes and recreates it, and stops with a clear message when it cannot.

@@ -36,7 +36,7 @@
       document.querySelector('.upd').classList.add('done');
       setTimeout(function () { window.location.reload(); }, 3000);
     } else {
-      $('update-failed-step').textContent = d.failed_step || d.step || 'unknown step';
+      $('update-failed-at').textContent = d.failed_step && d.failed_step !== 'Finished' && d.failed_step !== 'Stopped' ? ' at "' + d.failed_step + '"' : '';
       $('update-error').textContent = d.error || '';
       show('update-rolled', d.state === 'rolled_back');
       show('update-fail', true);

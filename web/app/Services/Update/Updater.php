@@ -53,7 +53,7 @@ class Updater
             'message' => $s['message'] ?? '',
             'target' => $s['target'] ?? null,
             'from' => $s['from'] ?? null,
-            'failed_step' => $s['failed_step'] ?? null,
+            'failed_step' => in_array($s['failed_step'] ?? null, self::TERMINAL_STEPS, true) ? null : ($s['failed_step'] ?? null),
             'error' => $s['error'] ?? null,
             'finished_at' => $s['finished_at'] ?? null,
         ];
@@ -114,12 +114,77 @@ class Updater
         return (bool) preg_match(self::TAG_PATTERN, $tag);
     }
 
-    /** The repository root (the web folder may be a subfolder of it). Null when this is not a git checkout. */
+    /**
+     * Run git with an environment that works for the web user: a usable HOME, and this folder (and its parent) marked
+     * safe for this command only, so "dubious ownership" does not block a repository owned by the deploy user.
+     * Environment variables are used instead of -c because they are honoured for safe.directory (command scope).
+     *
+     * @param  list<string>  $args
+     * @return array{code:int,out:string}
+     */
+    private function git(array $args, ?string $cwd, int $timeout): array
+    {
+        return $this->shell->run(array_merge(['git'], $args), $cwd, $timeout, $this->gitEnv());
+    }
+
+    /** @return array<string,string> */
+    public function gitEnv(): array
+    {
+        $env = [
+            'GIT_CONFIG_COUNT' => '2',
+            'GIT_CONFIG_KEY_0' => 'safe.directory',
+            'GIT_CONFIG_VALUE_0' => str_replace('\\', '/', base_path()),
+            'GIT_CONFIG_KEY_1' => 'safe.directory',
+            'GIT_CONFIG_VALUE_1' => str_replace('\\', '/', dirname(base_path())),
+            'GIT_TERMINAL_PROMPT' => '0',
+        ];
+        $home = (string) (getenv('HOME') ?: '');
+        if ($home === '' || ! is_dir($home) || ! is_writable($home)) {
+            $dir = $this->dir().'/home';
+            if (! is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            $env['HOME'] = $dir;
+        }
+
+        return $env;
+    }
+
+    /**
+     * Find the git repository, and say precisely why not when git itself errors.
+     *
+     * @return array{root:?string,problem:?string,missing:bool} missing is true only when there really is no .git
+     */
+    public function gitDiagnosis(): array
+    {
+        $r = $this->git(['rev-parse', '--show-toplevel'], base_path(), 15);
+        if ($r['code'] === 0 && $r['out'] !== '') {
+            return ['root' => $r['out'], 'problem' => null, 'missing' => false];
+        }
+        $out = $r['out'];
+        if (stripos($out, 'dubious ownership') !== false) {
+            preg_match('/safe\.directory\s+[\'"]?([^\s\'"]+)/', $out, $m);
+            $path = $m[1] ?? dirname(base_path());
+
+            return ['root' => null, 'missing' => false, 'problem' => 'Git refuses to run for the web user here ("dubious ownership"). As root run: sudo git config --system --add safe.directory '.$path];
+        }
+        if (stripos($out, 'not a git repository') !== false) {
+            return ['root' => null, 'missing' => true, 'problem' => 'This installation is not a git checkout.'];
+        }
+        if ($r['code'] === 127 || stripos($out, 'not found') !== false || (stripos($out, 'No such file') !== false && stripos($out, 'git') !== false)) {
+            return ['root' => null, 'missing' => false, 'problem' => 'git is not installed or not in the web user\'s PATH.'];
+        }
+        if (stripos($out, 'permission denied') !== false || stripos($out, 'unable to access') !== false || stripos($out, 'HOME') !== false) {
+            return ['root' => null, 'missing' => false, 'problem' => 'git cannot read its configuration or the .git folder as the web user ('.mb_substr(preg_replace('/\s+/', ' ', $out), 0, 140).'). Check the owner and permissions of .git and that HOME is readable.'];
+        }
+
+        return ['root' => null, 'missing' => false, 'problem' => 'git failed: '.mb_substr(preg_replace('/\s+/', ' ', $out), 0, 160)];
+    }
+
+    /** The repository root (the web folder may be a subfolder of it). Null when git cannot use it. */
     public function gitRoot(): ?string
     {
-        $r = $this->shell->run(['git', 'rev-parse', '--show-toplevel'], base_path(), 15);
-
-        return $r['code'] === 0 && $r['out'] !== '' ? $r['out'] : null;
+        return $this->gitDiagnosis()['root'];
     }
 
     /** @return list<array{name:string,ok:bool,detail:string,fatal:bool}> */
@@ -130,18 +195,25 @@ class Updater
             $checks[] = ['name' => $name, 'ok' => $ok, 'detail' => $detail, 'fatal' => $fatal];
         };
 
-        $git = $this->shell->run(['git', '--version'], base_path(), 15);
+        $git = $this->git(['--version'], base_path(), 15);
         $add('git available', $git['code'] === 0, $git['code'] === 0 ? $git['out'] : 'git is not installed or not in PATH', false);
 
-        $root = $git['code'] === 0 ? $this->gitRoot() : null;
-        $add('git checkout', $root !== null, $root ? 'Repository at '.$root : 'This folder is not a git checkout (a release download will be used instead)', false);
+        $diag = $git['code'] === 0 ? $this->gitDiagnosis() : ['root' => null, 'problem' => null, 'missing' => true];
+        $root = $diag['root'];
+        if ($root !== null) {
+            $add('git checkout', true, 'Repository at '.$root, false);
+        } elseif ($diag['missing']) {
+            $add('git checkout', false, 'This folder is not a git checkout (a release download will be used instead)', false);
+        } else {
+            $add('git checkout', false, (string) $diag['problem'], true);
+        }
 
         if ($root) {
-            $st = $this->shell->run(['git', 'status', '--porcelain', '--untracked-files=no'], $root, 30);
+            $st = $this->git(['status', '--porcelain', '--untracked-files=no'], $root, 30);
             $clean = $st['code'] === 0 && $st['out'] === '';
             $add('working tree clean', $clean || $force, $clean ? 'No local changes' : ($force ? 'Local changes found (ignored because of --force)' : 'There are uncommitted changes to tracked files. Commit or discard them first.'));
 
-            $br = $this->shell->run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], $root, 15);
+            $br = $this->git(['rev-parse', '--abbrev-ref', 'HEAD'], $root, 15);
             $branch = $br['out'];
             $okBranch = in_array($branch, ['main', 'HEAD'], true);
             $add('branch', $okBranch || $force, $okBranch ? ($branch === 'HEAD' ? 'Detached tag checkout' : 'main') : 'On branch "'.$branch.'". Updates run from main or a tag checkout.');
@@ -183,8 +255,9 @@ class Updater
         if (! function_exists('shell_exec') || in_array('shell_exec', array_map('trim', explode(',', (string) ini_get('disable_functions'))), true)) {
             return [false, 'shell_exec is disabled on this server, so the update cannot run in the background.'];
         }
-        if ($this->gitRoot() === null) {
-            return [false, 'This installation is not a git checkout.'];
+        $diag = $this->gitDiagnosis();
+        if ($diag['root'] === null) {
+            return [false, (string) $diag['problem']];
         }
         if (($bad = $this->firstUnwritablePath()) !== null) {
             return [false, 'The web user cannot write "'.$bad.'", so run php artisan signage:update as the deploy user.'];
@@ -225,9 +298,74 @@ class Updater
     public function status(): array
     {
         $f = $this->dir().'/status.json';
-        $d = is_file($f) ? json_decode((string) file_get_contents($f), true) : null;
+        $d = is_file($f) ? json_decode((string) @file_get_contents($f), true) : null;
 
         return is_array($d) ? $d : ['state' => 'idle'];
+    }
+
+    /** Terminal step names are never a "failed step". */
+    private const TERMINAL_STEPS = ['Finished', 'Stopped', 'Rolling back', 'Starting'];
+
+    /** The record of the last successful update, or null. @return array{from:?string,target:string,finished_at:string}|null */
+    public function lastUpdate(): ?array
+    {
+        $f = $this->dir().'/last.json';
+        $d = is_file($f) ? json_decode((string) @file_get_contents($f), true) : null;
+
+        return is_array($d) && ! empty($d['target']) && ! empty($d['finished_at']) ? $d : null;
+    }
+
+    /**
+     * Whether a failed status document should be shown: only a failure of the current attempt. It is stale when it
+     * is older than a day, older than the last successful update, or aimed at the version that is installed now.
+     */
+    public function isCurrentFailure(array $status, string $installed): bool
+    {
+        if (! in_array($status['state'] ?? '', ['failed', 'rolled_back'], true) || empty($status['finished_at'])) {
+            return false;
+        }
+        $finished = \Illuminate\Support\Carbon::parse($status['finished_at']);
+        if ($finished->lte(now()->subDay())) {
+            return false;
+        }
+        if (ltrim((string) ($status['target'] ?? ''), 'v') === ltrim($installed, 'v') && $installed !== '') {
+            return false;
+        }
+        $last = $this->lastUpdate();
+        if ($last && $finished->lte(\Illuminate\Support\Carbon::parse($last['finished_at']))) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Write a status document. The file is replaced as a whole; when it cannot be written (for example it is owned by
+     * another user) it is deleted and recreated, and when even that fails the reason is thrown, never ignored.
+     */
+    private function writeStatusFile(array $doc): void
+    {
+        File::ensureDirectoryExists($this->dir());
+        $f = $this->dir().'/status.json';
+        $json = json_encode($doc, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if (@file_put_contents($f, $json) !== false) {
+            return;
+        }
+        @chmod($f, 0666);
+        @unlink($f);
+        if (@file_put_contents($f, $json) !== false) {
+            $this->log('Note: status.json was not writable and was recreated.');
+
+            return;
+        }
+        throw new \RuntimeException('The update status file '.$f.' cannot be written by this user. Fix the owner of storage/app/update (chown -R to the user that runs the update).');
+    }
+
+    /** Start a run with a fresh document: nothing from an earlier run (error, failed step, finish time) survives. */
+    private function freshStatus(array $data): void
+    {
+        $this->writeStatusFile(array_merge(['state' => 'idle', 'step' => '', 'step_index' => 0, 'percent' => 0, 'message' => '', 'target' => null, 'from' => null, 'failed_step' => null, 'error' => null, 'secret' => null, 'started_at' => null, 'finished_at' => null], $data, ['updated_at' => now()->toIso8601String()]));
+        $this->writePublicCopy();
     }
 
     public function logTail(int $lines = 60): string
@@ -245,7 +383,7 @@ class Updater
     {
         File::ensureDirectoryExists($this->dir());
         $cur = $this->status();
-        file_put_contents($this->dir().'/status.json', json_encode(array_merge($cur, $data, ['updated_at' => now()->toIso8601String()]), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        $this->writeStatusFile(array_merge($cur, $data, ['updated_at' => now()->toIso8601String()]));
         $this->writePublicCopy();
     }
 
@@ -273,7 +411,7 @@ class Updater
         File::ensureDirectoryExists($this->dir());
         $secret = bin2hex(random_bytes(8));
         File::put($this->dir().'/update.log', '');
-        $this->setStatus(['state' => 'starting', 'target' => $tag, 'from' => config('signage.version'), 'step' => 'Starting', 'step_index' => 0, 'percent' => 0, 'message' => 'Starting the update...', 'failed_step' => null, 'error' => null, 'secret' => $secret, 'started_at' => now()->toIso8601String(), 'finished_at' => null]);
+        $this->freshStatus(['state' => 'starting', 'target' => $tag, 'from' => config('signage.version'), 'step' => 'Starting', 'step_index' => 0, 'percent' => 0, 'message' => 'Starting the update...', 'failed_step' => null, 'error' => null, 'secret' => $secret, 'started_at' => now()->toIso8601String(), 'finished_at' => null]);
         $php = (new PhpExecutableFinder)->find(false) ?: 'php';
         $args = ['artisan', 'signage:update', '--to='.$tag, '--secret='.$secret, '--force-web'];
         if (! $backup) {
@@ -296,7 +434,7 @@ class Updater
     {
         $secret ??= bin2hex(random_bytes(8));
         $from = (string) config('signage.version');
-        $this->setStatus(['state' => 'running', 'target' => $tag, 'from' => $from, 'step' => 'Checking the server', 'step_index' => 1, 'percent' => 0, 'message' => 'Step 1 of '.count(self::STEPS).': Checking the server...', 'failed_step' => null, 'error' => null, 'secret' => $secret, 'started_at' => $this->status()['started_at'] ?? now()->toIso8601String(), 'finished_at' => null]);
+        $this->freshStatus(['state' => 'running', 'target' => $tag, 'from' => $from, 'step' => 'Checking the server', 'step_index' => 1, 'percent' => 0, 'message' => 'Step 1 of '.count(self::STEPS).': Checking the server...', 'failed_step' => null, 'error' => null, 'secret' => $secret, 'started_at' => $this->status()['started_at'] ?? now()->toIso8601String(), 'finished_at' => null]);
         $this->log('Update to '.$tag.' started (installed '.$from.')');
 
         if (! $this->isTag($tag)) {
@@ -315,9 +453,9 @@ class Updater
         $root = $this->gitRoot();
         $prevRef = null;
         if ($root) {
-            $r = $this->shell->run(['git', 'rev-parse', 'HEAD'], $root, 15);
+            $r = $this->git(['rev-parse', 'HEAD'], $root, 15);
             $prevRef = $r['code'] === 0 ? $r['out'] : null;
-            $b = $this->shell->run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], $root, 15);
+            $b = $this->git(['rev-parse', '--abbrev-ref', 'HEAD'], $root, 15);
             if ($b['code'] === 0 && $b['out'] !== 'HEAD') {
                 $prevRef = $b['out'];
             }
@@ -342,9 +480,9 @@ class Updater
 
             if ($root) {
                 $this->begin('fetch');
-                $this->must($this->shell->run(['git', 'fetch', '--tags', '--force', 'origin'], $root, 300), 'git fetch');
+                $this->must($this->git(['fetch', '--tags', '--force', 'origin'], $root, 300), 'git fetch');
                 $this->begin('checkout');
-                $this->must($this->shell->run(['git', 'checkout', '--force', $tag], $root, 120), 'git checkout '.$tag);
+                $this->must($this->git(['checkout', '--force', $tag], $root, 120), 'git checkout '.$tag);
             } else {
                 $this->begin('fetch');
                 $this->applyZipball($tag);
@@ -388,7 +526,9 @@ class Updater
 
         $this->pruneBackups();
         $this->log('Update finished. Now running '.$tag);
-        $this->setStatus(['state' => 'done', 'step' => 'Finished', 'step_index' => count(self::STEPS), 'percent' => 100, 'message' => 'Updated to '.$tag, 'finished_at' => now()->toIso8601String()]);
+        $this->setStatus(['state' => 'done', 'error' => null, 'failed_step' => null, 'step' => 'Finished', 'step_index' => count(self::STEPS), 'percent' => 100, 'message' => 'Updated to '.$tag, 'finished_at' => now()->toIso8601String()]);
+
+        @file_put_contents($this->dir().'/last.json', json_encode(['from' => $from, 'target' => $tag, 'finished_at' => now()->toIso8601String()]));
 
         return true;
     }
@@ -396,7 +536,12 @@ class Updater
     private function fail(string $message, string $state = 'failed'): bool
     {
         $this->log($message);
-        $this->setStatus(['state' => $state, 'error' => $message, 'failed_step' => ($this->status()['step'] ?? null) === 'Rolling back' ? ($this->status()['failed_step'] ?? null) : ($this->status()['step'] ?? null), 'step' => 'Stopped', 'message' => $state === 'rolled_back' ? 'The update failed and the app was rolled back.' : 'The update stopped.', 'finished_at' => now()->toIso8601String()]);
+        $cur = $this->status();
+        $step = ($cur['step'] ?? null) === 'Rolling back' ? ($cur['failed_step'] ?? null) : ($cur['step'] ?? null);
+        if (in_array($step, self::TERMINAL_STEPS, true)) {
+            $step = null;
+        }
+        $this->setStatus(['state' => $state, 'error' => $message, 'failed_step' => $step, 'step' => 'Stopped', 'message' => $state === 'rolled_back' ? 'The update failed and the app was rolled back.' : 'The update stopped.', 'finished_at' => now()->toIso8601String()]);
 
         return false;
     }
@@ -437,7 +582,7 @@ class Updater
         $this->log('Rolling back');
         $this->setStatus(['failed_step' => $this->status()['step'] ?? null, 'step' => 'Rolling back', 'message' => 'Something failed. Rolling back...']);
         if ($root && $prevRef) {
-            $r = $this->shell->run(['git', 'checkout', '--force', $prevRef], $root, 120);
+            $r = $this->git(['checkout', '--force', $prevRef], $root, 120);
             $this->log('git checkout '.$prevRef.' (exit '.$r['code'].')');
             $c = $this->shell->run($this->composerCmd(['install', '--no-dev', '--optimize-autoloader', '--no-interaction']), base_path(), 900);
             $this->log('composer install (exit '.$c['code'].')');

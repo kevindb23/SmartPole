@@ -962,6 +962,13 @@ Without either, run `php artisan signage:update` as the deploy user. Progress is
 
 `web/VERSION` must equal the release tag (Android-only releases too), and the APK asset must be named exactly `signage-player.apk`. See [web/docs/RELEASING.md](web/docs/RELEASING.md) for the checklist and `php artisan signage:release-check vX.Y.Z --apk=PATH`.
 
+### Troubleshooting
+
+- **"Git refuses to run for the web user here (dubious ownership)"**: the folder is owned by the deploy user and git does not trust it for the web user. The update already passes `safe.directory` for its own git commands, so this appears only when git is run some other way. As root, once: `sudo git config --system --add safe.directory /var/www/signage` (use your install path).
+- **"git cannot read its configuration or the .git folder"**: check the owner and permissions of `.git` and that the web user has a readable HOME. The update uses `storage/app/update/home` as HOME when the web user has none.
+- **"This installation is not a git checkout"** appears only when there is really no `.git` folder. Any other git error is shown with its own reason.
+- **A failed update from earlier keeps showing**: the page shows a failure only for the current attempt: not when it is older than a day, older than the last successful update (`storage/app/update/last.json`), or aimed at the installed version. Each run starts with a fresh `status.json`; if the file is owned by another user the updater deletes and recreates it, and stops with a clear message when it cannot.
+
 ### Permissions and limits
 
 - The update needs a shell. The web user (for example `www-data`) must be able to write the application folder (including `vendor/`, `bootstrap/cache/` and the git folder) and run `git` and `composer`. On most servers the application is owned by a deploy user and the web user is read-only. In that case the button explains why it is disabled; run `php artisan signage:update` as the deploy user, or the manual commands, instead.

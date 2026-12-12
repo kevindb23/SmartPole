@@ -18,9 +18,8 @@ class SystemUpdateController extends Controller
 
         $status = $this->updater->publicStatus();
         $active = in_array($status['state'], ['starting', 'running'], true);
-        $finished = $status['finished_at'] ? \Illuminate\Support\Carbon::parse($status['finished_at']) : null;
-        $failed = in_array($status['state'], ['failed', 'rolled_back'], true) && $finished && $finished->gt(now()->subDay());
-        $last = $status['state'] === 'done' && $finished ? $status : null;
+        $failed = $this->updater->isCurrentFailure($this->updater->status(), (string) $result['installed']);
+        $last = ($active || $failed) ? null : $this->updater->lastUpdate();
 
         return view('system-update.index', [
             'result' => $result,
@@ -29,7 +28,7 @@ class SystemUpdateController extends Controller
             'status' => $status,
             'active' => $active,
             'failed' => $failed,
-            'last' => $last,
+            'last' => $last ? ['from' => $last['from'] ?? '', 'target' => $last['target'], 'finished_at' => $last['finished_at']] : null,
             'log' => ($active || $failed) ? $this->updater->logTail() : '',
         ]);
     }

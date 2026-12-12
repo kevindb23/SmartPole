@@ -42,7 +42,7 @@
 
     <p id="update-ok" class="upd-ok" hidden>Updated to {{ $tag }}. <button type="button" class="btn small" id="update-reload"><x-icon name="refresh"/>Reload page</button></p>
     <div id="update-fail" class="upd-fail" @if(! $failed) hidden @endif>
-      <strong>The update failed at "<span id="update-failed-step">{{ $status['failed_step'] ?? $status['step'] }}</span>".</strong>
+      <strong>The update failed<span id="update-failed-at">@if($status['failed_step']) at "<span id="update-failed-step">{{ $status['failed_step'] }}</span>"@endif</span>.</strong>
       <span id="update-error">{{ $status['error'] }}</span>
       <span id="update-rolled" @if($status['state'] !== 'rolled_back') hidden @endif> The app was rolled back to the previous version.</span>
     </div>
