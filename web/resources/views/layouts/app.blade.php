@@ -93,10 +93,17 @@
       </div>
     </header>
     <nav class="titlebar" aria-label="Breadcrumb">
-      @php($crumb = trim($__env->yieldContent('title', 'Dashboard')))
+      @php
+        $crumbTitle = trim($__env->yieldContent('title', 'Dashboard'));
+        // Views may set $trail = [['Label', url|null], ...]; the last item is the current page. Dashboard is always added first.
+        $items = isset($trail) && is_array($trail) && $trail ? $trail : ($crumbTitle === 'Dashboard' ? [] : [[$crumbTitle, null]]);
+        $items = array_merge([['Dashboard', $items ? route('dashboard') : null]], $items);
+      @endphp
       <ol class="breadcrumb">
-        @if($crumb === 'Dashboard')<li aria-current="page">Dashboard</li>@else<li><a href="{{ route('dashboard') }}">Dashboard</a></li>@endif
-        @if($crumb !== 'Dashboard')<li aria-current="page"><x-icon name="chevron-right" class="crumb-sep"/>{{ $crumb }}</li>@endif
+        @foreach($items as $i => [$label, $url])
+          @php($last = $loop->last)
+          <li{!! $last ? ' aria-current="page"' : '' !!}>@if($i > 0)<x-icon name="chevron-right" class="crumb-sep"/>@endif{{ '' }}@if(! $last && $url)<a href="{{ $url }}" title="{{ $label }}">{{ $label }}</a>@else<span class="crumb-text" title="{{ $label }}">{{ $label }}</span>@endif</li>
+        @endforeach
       </ol>
     </nav>
     <main class="main" id="main">

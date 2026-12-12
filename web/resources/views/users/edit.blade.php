@@ -1,10 +1,13 @@
 @extends('layouts.app')
 @section('title', $target->name)
+@php
+  $trail = [['Users', route('users.index')], [$target->name, null]];
+@endphp
 @section('content')
 @php($fs = fn($b) => \Illuminate\Support\Number::fileSize((int) $b, 1))
 @php($self = $target->id === $me->id)
 <div class="page-head">
-  <div><h1>{{ $target->name }}</h1><p class="muted"><a class="inline-action" href="{{ route('users.index') }}"><x-icon name="arrow-left"/>Back to Users</a></p></div>
+  <div><h1>{{ $target->name }}</h1></div>
 </div>
 
 @if($shownPassword)

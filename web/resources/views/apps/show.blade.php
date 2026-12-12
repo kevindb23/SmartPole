@@ -1,8 +1,10 @@
 @extends('layouts.app')
 @section('title', $app->name)
+@php
+  $trail = [['Apps', route('apps.index')], [$app->name, null]];
+@endphp
 @section('content')
 @php($manage = auth()->user()->hasPermission('playlists.manage'))
-<div class="crumbs"><a href="{{ route('apps.index') }}">Apps</a> / {{ $app->name }}</div>
 <div class="page-head"><h1>{{ $app->name }}</h1>
   @if($manage)<div class="actions">
     <button type="button" class="btn secondary" data-open="dlg-pl"><x-icon name="plus"/>Create playlist with this app</button>

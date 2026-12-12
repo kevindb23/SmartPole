@@ -1,5 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Files')
+@php
+  $trail = [['Files', $breadcrumbs->isEmpty() ? null : route('files.index')]];
+  foreach ($breadcrumbs as $i => $c) { $trail[] = [$c->name, $i === count($breadcrumbs) - 1 ? null : route('files.index', ['folder' => $c->id])]; }
+@endphp
 @section('content')
 @php
   $fs = fn($b) => \Illuminate\Support\Number::fileSize((int)$b, 1);
@@ -13,10 +17,6 @@
 <div class="page-head">
   <div>
     <h1>Files</h1>
-    <nav class="crumbs" aria-label="Folder path">
-      <a href="{{ route('files.index') }}">All files</a>
-      @foreach($breadcrumbs as $c) / @if($loop->last)<span>{{ $c->name }}</span>@else<a href="{{ route('files.index', ['folder' => $c->id]) }}">{{ $c->name }}</a>@endif @endforeach
-    </nav>
   </div>
   <div class="quota">
     <div class="num">{{ $fs($used) }} of {{ $fs($quota) }} used</div>

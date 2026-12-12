@@ -1,7 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Add tracks')
+@php
+  $trail = [[ucfirst($playlist->kind).' playlists', route('playlists.index', $playlist->kind)], [$playlist->name, route('playlists.show', [$playlist, 'tab' => 'content'])], ['Add tracks', null]];
+@endphp
 @section('content')
-<div class="crumbs"><a href="{{ route('playlists.index', $playlist->kind) }}">{{ ucfirst($playlist->kind) }} playlists</a> / <a href="{{ route('playlists.show', [$playlist, 'tab' => 'content']) }}">{{ $playlist->name }}</a> / Add tracks</div>
 <div class="page-head"><h1>Add tracks</h1></div>
 
 <div id="stage" data-picker-url="{{ route('files.picker') }}"

@@ -1,5 +1,8 @@
 @extends('layouts.app')
 @section('title', $playlist->name)
+@php
+  $trail = [[$playlist->kind === 'advertising' ? 'Advertising playlists' : 'Loopback playlists', route('playlists.index', $playlist->kind)], [$playlist->name, null]];
+@endphp
 @section('content')
 @php
   $manage = auth()->user()->hasPermission('playlists.manage');
@@ -14,7 +17,6 @@
   };
   $listRoute = route('playlists.index', $playlist->kind);
 @endphp
-<div class="crumbs"><a href="{{ $listRoute }}">{{ $isAd ? 'Advertising playlists' : 'Loopback playlists' }}</a> / {{ $playlist->name }}</div>
 <div class="page-head"><h1>{{ $playlist->name }}</h1>
   <div class="actions">@if($manage)
     <form method="POST" action="{{ route('playlists.push', $playlist) }}">@csrf<button type="submit" class="btn secondary"><x-icon name="refresh"/>Update playlist on devices</button></form>@endif</div></div>

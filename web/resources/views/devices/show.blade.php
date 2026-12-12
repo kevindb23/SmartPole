@@ -1,5 +1,8 @@
 @extends('layouts.app')
 @section('title', $device->name)
+@php
+  $trail = [['Devices', route('devices.index')], [$device->name, null]];
+@endphp
 @section('content')
 @php
   $manage = auth()->user()->hasPermission('devices.manage');
@@ -8,7 +11,6 @@
   $fdt = fn($d) => $d ? $d->timezone($tz)->format('Y-m-d H:i:s') : '';
   $tabs = ['device' => 'Device', 'tasks' => 'Tasks', 'manage' => 'Manage'];
 @endphp
-<div class="crumbs"><a href="{{ route('devices.index') }}">Devices</a> / {{ $device->name }}</div>
 <div class="page-head"><h1>{{ $device->name }}</h1>
   <div><x-badge :status="$device->isOnline() ? 'online' : 'offline'"/></div></div>
 @include('partials.tabs', ['tabs' => $tabs, 'current' => $tab])

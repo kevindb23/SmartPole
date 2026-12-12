@@ -1,5 +1,8 @@
 @extends('layouts.app')
 @section('title', 'Create user')
+@php
+  $trail = [['Users', route('users.index')], ['Create user', null]];
+@endphp
 @section('content')
 <div class="page-head"><div><h1>Create user</h1><p class="muted">Users you create are verified at once. Staff users work inside your own account with the permissions you choose.</p></div></div>
 <section class="panel narrow">
