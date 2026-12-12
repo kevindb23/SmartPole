@@ -16,5 +16,6 @@
     @yield('content')
   </div>
 </main>
+<script src="{{ asset('js/app.js') }}" defer></script>
 </body>
 </html>

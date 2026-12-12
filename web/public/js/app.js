@@ -53,4 +53,41 @@
     table.addEventListener('change', function (e) { if (e.target.matches('[data-row-check]')) { sync(); } });
     sync();
   });
+
+  // Sidebar: keep the current page's link visible when the menu has to scroll on short screens.
+  var current = document.querySelector('.nav a[aria-current="page"]');
+  if (current && current.scrollIntoView) { current.scrollIntoView({ block: 'nearest' }); }
+
+  // Flash effects (all skipped when the visitor asks for reduced motion).
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduce) {
+    // Camera-style flash: login, register, and the first dashboard view of the browser session.
+    var path = location.pathname.replace(/\/+$/, '');
+    var flashNow = path === '/login' || path === '/register';
+    if (path === '/dashboard') {
+      try { if (!sessionStorage.getItem('flashed-dashboard')) { sessionStorage.setItem('flashed-dashboard', '1'); flashNow = true; } } catch (e) { /* storage blocked: skip */ }
+    }
+    if (flashNow) {
+      var overlay = document.createElement('div');
+      overlay.className = 'screen-flash';
+      overlay.setAttribute('aria-hidden', 'true');
+      overlay.addEventListener('animationend', function () { overlay.remove(); });
+      document.body.appendChild(overlay);
+    }
+
+    // Logo flicker on hover, at most once every 2 seconds (keeps well under 3 flashes per second).
+    var logo = document.querySelector('.sidebar .brand img');
+    if (logo) {
+      var last = 0;
+      logo.addEventListener('animationend', function () { logo.classList.remove('flick'); });
+      logo.closest('.brand').addEventListener('mouseenter', function () {
+        var now = Date.now();
+        if (now - last < 2000) { return; }
+        last = now;
+        logo.classList.remove('flick');
+        void logo.offsetWidth;
+        logo.classList.add('flick');
+      });
+    }
+  }
 })();

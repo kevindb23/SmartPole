@@ -38,7 +38,7 @@
   @if($users->isEmpty())
     @include('partials.empty', ['text' => 'No users match these filters.'])
   @else
-  <div class="table-wrap"><table data-bulk-table>
+  <div class="table-wrap"><table class="compact" data-bulk-table>
     <thead><tr>
       <th class="check-col"><input type="checkbox" data-select-all aria-label="Select all"></th>
       <th>Name</th><th>Email</th><th>Type</th><th>Role</th><th>Account</th><th>Email verified</th><th>Status</th>
@@ -48,17 +48,17 @@
     @foreach($users as $u)
       <tr>
         <td class="check-col"><input type="checkbox" name="ids[]" value="{{ $u->id }}" form="bulk-suspend" data-row-check data-name="{{ $u->name }}" aria-label="Select {{ $u->name }}"></td>
-        <td><a href="{{ route('users.edit', $u->id) }}">{{ $u->name }}</a></td>
+        <td class="nowrap"><a href="{{ route('users.edit', $u->id) }}">{{ $u->name }}</a></td>
         <td>{{ $u->email }}</td>
-        <td><span class="@if($u->typeKey()==='admin') txt-info @elseif($u->typeKey()==='signup') txt-warn @elseif($u->typeKey()==='admin_created') txt-ok @else muted @endif">{{ $u->typeLabel() }}</span></td>
+        <td class="nowrap"><span class="@if($u->typeKey()==='admin') txt-info @elseif($u->typeKey()==='signup') txt-warn @elseif($u->typeKey()==='admin_created') txt-ok @else muted @endif">{{ $u->typeLabel() }}</span></td>
         <td>{{ ucfirst($u->role) }}</td>
-        <td>@if($u->parent){{ $u->parent->name }}@else<span class="muted">Own account</span>@endif</td>
-        <td>@if($u->hasVerifiedEmail())<span class="txt-ok">Verified</span>@else<span class="txt-warn">Not verified</span>@endif</td>
+        <td class="nowrap">@if($u->parent){{ $u->parent->name }}@else<span class="muted">Own account</span>@endif</td>
+        <td class="nowrap">@if($u->hasVerifiedEmail())<span class="txt-ok">Verified</span>@else<span class="txt-warn">Not verified</span>@endif</td>
         <td>@if($u->disabled_at)<span class="txt-bad">Suspended</span>@else<span class="txt-ok">Active</span>@endif</td>
         <td class="num">@if($u->parent_id === null){{ $devices[$u->id] ?? 0 }}@else<span class="muted">-</span>@endif</td>
         <td class="num">@if($u->parent_id === null){{ $fs($storage[$u->id] ?? 0) }}@else<span class="muted">-</span>@endif</td>
-        <td>{{ $u->created_at?->format('Y-m-d') }}</td>
-        <td>{{ $u->last_login_at?->format('Y-m-d H:i') ?? 'Never' }}</td>
+        <td class="nowrap">{{ $u->created_at?->format('Y-m-d') }}</td>
+        <td class="nowrap">{{ $u->last_login_at?->format('Y-m-d H:i') ?? 'Never' }}</td>
       </tr>
     @endforeach
     </tbody></table></div>
