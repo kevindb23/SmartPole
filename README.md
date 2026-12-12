@@ -65,6 +65,7 @@ Replace `YOUR_DOMAIN` with your host name and `CHANGE_ME_STRONG_PASSWORD` with a
 | Database | SQLite (small installs) or MySQL 8 / MariaDB 10.6+ (production) | PostgreSQL is not covered here |
 | Tools | `git`, `unzip`, `curl` | |
 
+The web UI font, Poppins (SIL Open Font License), is bundled in `web/public/fonts/poppins/`, so no external font requests are made.
 On most distributions several of these extensions are compiled into the base PHP package, which is why the package lists below are shorter than the table.
 
 ---
