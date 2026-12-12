@@ -9,7 +9,7 @@
 @endphp
 <div class="page-head">
   <div><h1>Devices</h1><p class="muted num">{{ $deviceCount }} of {{ $deviceLimit }} devices activated.</p></div>
-  @if($manage)<button type="button" class="btn" data-open="dlg-activate" @disabled($atLimit)>Activate device</button>@endif
+  @if($manage)<button type="button" class="btn" data-open="dlg-activate" @disabled($atLimit)><x-icon name="power"/>Activate device</button>@endif
 </div>
 @if($atLimit)<div class="alert warning">The device limit has been reached. Deactivate a device to add another.</div>@endif
 @include('partials.tabs', ['tabs' => $tabs, 'current' => $tab])
@@ -17,7 +17,7 @@
 @if($tab === 'devices')
 <section class="panel flush" id="devices-panel" data-poll-url="{{ route('devices.poll') }}">
   @if($manage && !$devices->isEmpty())
-  <div class="toolbar"><button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled>Delete selected</button> <span class="muted" data-bulk-count aria-live="polite">None selected</span></div>
+  <div class="toolbar"><button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled><x-icon name="trash"/>Delete selected</button> <span class="muted" data-bulk-count aria-live="polite">None selected</span></div>
   <form id="bulk-form" method="POST" action="{{ route('devices.destroy-many') }}" data-confirm="Delete the selected devices? They are removed from their broadcasts and the players go back to showing a pairing code." data-confirm-list>@csrf @method('DELETE')</form>
   @endif
   @if($devices->isEmpty())
@@ -38,7 +38,7 @@
         <td class="num" data-field="storage_free_bytes">{{ $d->storage_free_bytes !== null ? $fs($d->storage_free_bytes) : '' }}</td>
         <td>@if($bc)<a href="{{ route('broadcasts.show', $bc) }}">{{ $bc->name }}</a>@else<span class="muted">None</span>@endif</td>
         <td data-field="last_seen_human">{{ $d->last_seen_at?->diffForHumans() ?? 'Never' }}</td>
-        @if($manage)<td class="actions-col"><form method="POST" action="{{ route('devices.destroy', $d) }}" class="inline" data-confirm="Delete device {{ $d->name }}? It is removed from its broadcast and the player goes back to showing a pairing code.">@csrf @method('DELETE')<button type="submit" class="link-btn danger">Delete</button></form></td>@endif
+        @if($manage)<td class="actions-col"><form method="POST" action="{{ route('devices.destroy', $d) }}" class="inline" data-confirm="Delete device {{ $d->name }}? It is removed from its broadcast and the player goes back to showing a pairing code.">@csrf @method('DELETE')<button type="submit" class="btn danger small"><x-icon name="trash"/>Delete</button></form></td>@endif
       </tr>
     @endforeach
     </tbody></table></div>
@@ -52,7 +52,7 @@
   <form method="POST" action="{{ route('devices.settings.all') }}" data-confirm="Apply these settings to all devices?">
     @csrf @method('PUT')
     <fieldset @disabled(!$manage)>@include('partials.device-settings', ['settings' => $defaults, 'prefix' => 'all'])</fieldset>
-    @if($manage)<div class="form-actions"><button class="btn" type="submit">Apply to all devices</button></div>@endif
+    @if($manage)<div class="form-actions"><button class="btn" type="submit"><x-icon name="check"/>Apply to all devices</button></div>@endif
   </form>
 </section>
 @endif
@@ -67,7 +67,7 @@
       <div class="field"><label for="ac-name">Device name</label><input id="ac-name" type="text" maxlength="120" required></div>
       <div id="ac-status" class="status-line hidden" role="status" aria-live="polite"></div>
     </div>
-    <div class="dlg-foot"><button type="button" class="btn secondary" id="ac-cancel">Close</button><button type="submit" class="btn" id="ac-submit">Activate</button></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" id="ac-cancel"><x-icon name="x"/>Close</button><button type="submit" class="btn" id="ac-submit"><x-icon name="power"/>Activate</button></div>
   </form>
 </dialog>
 @endif

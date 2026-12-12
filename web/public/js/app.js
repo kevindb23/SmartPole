@@ -2,13 +2,39 @@
 (function () {
   'use strict';
 
-  var toggle = document.getElementById('menu-toggle');
+  // Header: the menu button hides the sidebar on desktop (remembered) and opens it on narrow screens.
+  var toggle = document.getElementById('nav-toggle');
   var sidebar = document.getElementById('sidebar');
+  var narrow = window.matchMedia('(max-width: 800px)');
+  var syncToggle = function () {
+    if (!toggle || !sidebar) { return; }
+    var shown = narrow.matches ? sidebar.classList.contains('open') : !document.documentElement.classList.contains('nav-collapsed');
+    toggle.setAttribute('aria-expanded', shown ? 'true' : 'false');
+  };
   if (toggle && sidebar) {
     toggle.addEventListener('click', function () {
-      var open = sidebar.classList.toggle('open');
-      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (narrow.matches) {
+        sidebar.classList.toggle('open');
+      } else {
+        var collapsed = document.documentElement.classList.toggle('nav-collapsed');
+        try { localStorage.setItem('signage-nav', collapsed ? 'collapsed' : 'open'); } catch (e) { /* storage blocked */ }
+      }
+      syncToggle();
     });
+    syncToggle();
+  }
+
+  // Header: account menu (button with aria-expanded, closes on Escape and on an outside click).
+  var accBtn = document.getElementById('account-btn');
+  var accList = document.getElementById('account-list');
+  if (accBtn && accList) {
+    var setAcc = function (open) {
+      accList.hidden = !open;
+      accBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    accBtn.addEventListener('click', function () { setAcc(accList.hidden); });
+    document.addEventListener('click', function (e) { if (!accList.hidden && !e.target.closest('#account-menu')) { setAcc(false); } });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !accList.hidden) { setAcc(false); accBtn.focus(); } });
   }
 
   document.addEventListener('click', function (e) {

@@ -6,12 +6,12 @@
 <div class="page-head">
   <div><h1>{{ $title }}</h1>
     <p class="muted">@if($kind === 'advertising')Advertising tracks play at set intervals over the main content.@else Loopback tracks play one after another in a continuous loop.@endif</p></div>
-  @if($manage)<button type="button" class="btn" data-open="dlg-new">New playlist</button>@endif
+  @if($manage)<button type="button" class="btn" data-open="dlg-new"><x-icon name="plus"/>New playlist</button>@endif
 </div>
 
 <section class="panel flush">
   @if($manage)
-  <div class="toolbar"><button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled>Delete selected</button></div>
+  <div class="toolbar"><button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled><x-icon name="trash"/>Delete selected</button></div>
   <form id="bulk-form" method="POST" action="{{ route('playlists.destroy-many') }}" data-confirm="Delete the selected playlists? They are removed from any broadcast that uses them.">@csrf @method('DELETE')</form>
   @endif
   @if($playlists->isEmpty())
@@ -42,7 +42,7 @@
       <div class="field"><label for="np-name">Name</label><input id="np-name" type="text" name="name" required maxlength="120"></div>
       <div class="field"><label for="np-desc">Description</label><textarea id="np-desc" name="description" maxlength="1000"></textarea></div>
     </div>
-    <div class="dlg-foot"><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn">Create playlist</button></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Cancel</button><button type="submit" class="btn"><x-icon name="plus"/>Create playlist</button></div>
   </form>
 </dialog>
 @endif

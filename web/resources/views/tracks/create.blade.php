@@ -16,7 +16,7 @@
 
     <div id="src-cloud" data-source-panel>
       <p class="muted">Pick files you have already uploaded.</p>
-      <button type="button" class="btn secondary" id="open-picker">Choose files</button>
+      <button type="button" class="btn secondary" id="open-picker"><x-icon name="folder"/>Choose files</button>
     </div>
 
     <div id="src-external" data-source-panel class="hidden">
@@ -27,7 +27,7 @@
           <select id="ex-type">@foreach($urlTypes as $ut)<option value="{{ $ut }}">{{ ucfirst($ut) }}</option>@endforeach</select></div>
         <div class="field"><label for="ex-dur">Length (seconds)</label><input id="ex-dur" type="number" min="1"><div class="hint">Required for picture, web and YouTube.</div></div>
       </div>
-      <button type="button" class="btn secondary" id="ex-add">Add to list</button>
+      <button type="button" class="btn secondary" id="ex-add"><x-icon name="plus"/>Add to list</button>
       <div class="err" id="ex-err" role="alert"></div>
     </div>
 
@@ -40,7 +40,7 @@
           <select id="wd-app">@foreach($apps as $a)<option value="{{ $a->id }}">{{ $a->name }} ({{ $types[$a->type] ?? $a->type }})</option>@endforeach</select></div>
         <div class="field"><label for="wd-dur">Length (seconds)</label><input id="wd-dur" type="number" min="1" value="30"></div>
       </div>
-      <button type="button" class="btn secondary" id="wd-add">Add to list</button>
+      <button type="button" class="btn secondary" id="wd-add"><x-icon name="plus"/>Add to list</button>
       <div class="err" id="wd-err" role="alert"></div>
       @endif
     </div>
@@ -57,9 +57,9 @@
     </section>
     <div class="err" id="stage-err" role="alert"></div>
     <div class="form-actions">
-      <button type="submit" name="position" value="end" class="btn" data-commit disabled>Add to end</button>
-      <button type="submit" name="position" value="top" class="btn secondary" data-commit disabled>Add to top</button>
-      <a class="btn secondary" href="{{ route('playlists.show', [$playlist, 'tab' => 'content']) }}">Cancel</a>
+      <button type="submit" name="position" value="end" class="btn" data-commit disabled><x-icon name="plus"/>Add to end</button>
+      <button type="submit" name="position" value="top" class="btn secondary" data-commit disabled><x-icon name="plus"/>Add to top</button>
+      <a class="btn secondary" href="{{ route('playlists.show', [$playlist, 'tab' => 'content']) }}"><x-icon name="x"/>Cancel</a>
     </div>
   </form>
 </div>
@@ -74,7 +74,7 @@
       <tbody id="pk-rows"></tbody></table></div>
     <p class="muted" id="pk-selcount"></p>
   </div>
-  <div class="dlg-foot"><button type="button" class="btn secondary" id="pk-cancel">Cancel</button><button type="button" class="btn" id="pk-select">Select</button></div>
+  <div class="dlg-foot"><button type="button" class="btn secondary" id="pk-cancel"><x-icon name="x"/>Cancel</button><button type="button" class="btn" id="pk-select"><x-icon name="check"/>Select</button></div>
 </dialog>
 @endsection
 @push('scripts')<script src="{{ \App\Support\Assets::url('js/tracks.js') }}" defer></script>@endpush

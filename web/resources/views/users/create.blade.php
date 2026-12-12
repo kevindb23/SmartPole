@@ -14,9 +14,9 @@
       </select></div>
     <div id="member-perms">@include('users._perms', ['selectedPreset' => 'viewer', 'selectedPerms' => []])</div>
     <div class="field"><label for="password">Initial password</label>
-      <div style="display:flex;gap:8px"><input id="password" type="text" name="password" autocomplete="new-password" minlength="8" style="flex:1"><button type="button" class="btn secondary" id="gen-pw">Generate</button></div>
+      <div style="display:flex;gap:8px"><input id="password" type="text" name="password" autocomplete="new-password" minlength="8" style="flex:1"><button type="button" class="btn secondary" id="gen-pw"><x-icon name="key"/>Generate</button></div>
       <div class="hint">Leave empty and the server generates one and shows it once after you save. Passwords are stored hashed and never logged.</div></div>
-    <div class="form-actions"><button class="btn" type="submit">Create user</button> <a class="btn secondary" href="{{ route('users.index') }}">Cancel</a></div>
+    <div class="form-actions"><button class="btn" type="submit"><x-icon name="plus"/>Create user</button> <a class="btn secondary" href="{{ route('users.index') }}"><x-icon name="x"/>Cancel</a></div>
   </form>
 </section>
 <script>

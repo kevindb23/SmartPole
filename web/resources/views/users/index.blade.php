@@ -4,7 +4,7 @@
 @php($fs = fn($b) => \Illuminate\Support\Number::fileSize((int) $b, 1))
 <div class="page-head">
   <div><h1>Users</h1><p class="muted">Everyone who can sign in to this installation: self-registered accounts, users you created, and team members added by account owners.</p></div>
-  <a class="btn" href="{{ route('users.create') }}">Create user</a>
+  <a class="btn" href="{{ route('users.create') }}"><x-icon name="plus"/>Create user</a>
 </div>
 
 <section class="panel flush">
@@ -24,12 +24,12 @@
       <option value="active" @selected($filters['status'] === 'active')>Active</option>
       <option value="suspended" @selected($filters['status'] === 'suspended')>Suspended</option>
     </select>
-    <button class="btn secondary" type="submit">Filter</button>
+    <button class="btn" type="submit"><x-icon name="search"/>Filter</button>
     @if(array_filter($filters))<a href="{{ route('users.index') }}">Clear</a>@endif
   </form>
   <div class="toolbar">
-    <button type="submit" form="bulk-suspend" class="btn secondary" data-bulk-button disabled>Suspend selected</button>
-    <button type="submit" form="bulk-delete-form" class="btn danger outline" data-bulk-button disabled>Delete selected</button>
+    <button type="submit" form="bulk-suspend" class="btn warning" data-bulk-button disabled><x-icon name="user-x"/>Suspend selected</button>
+    <button type="submit" form="bulk-delete-form" class="btn danger outline" data-bulk-button disabled><x-icon name="trash"/>Delete selected</button>
     <span class="muted" data-bulk-count>None selected</span>
   </div>
   <form id="bulk-suspend" method="POST" action="{{ route('users.suspend-many') }}" data-confirm="Suspend the selected users? They are signed out and cannot sign in until you re-enable them." data-confirm-list>@csrf</form>

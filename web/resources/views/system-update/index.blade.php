@@ -9,13 +9,13 @@
 @endphp
 <div class="page-head">
   <h1>System update</h1>
-  <form method="POST" action="{{ route('system-update.check') }}">@csrf<button class="btn secondary" type="submit">Check now</button></form>
+  <form method="POST" action="{{ route('system-update.check') }}">@csrf<button class="btn secondary" type="submit"><x-icon name="refresh"/>Check now</button></form>
 </div>
 
 <section class="panel">
   <dl class="kv">
     <dt>Installed</dt><dd>{{ $result['installed'] }}</dd>
-    <dt>Latest</dt><dd>{{ $result['latest'] ?? 'Unknown' }}@if($result['release']) <a href="{{ $result['release']['url'] }}" rel="noopener noreferrer" target="_blank">Release notes</a>@endif</dd>
+    <dt>Latest</dt><dd>{{ $result['latest'] ?? 'Unknown' }}@if($result['release']) <a class="inline-action" href="{{ $result['release']['url'] }}" rel="noopener noreferrer" target="_blank"><x-icon name="external-link"/>Release notes</a>@endif</dd>
     <dt>Status</dt><dd><span class="badge {{ $statusClass }}">{{ $statusText }}</span>@if($result['status'] === 'error') {{ \Illuminate\Support\Str::limit($result['message'], 90) }}@endif</dd>
   </dl>
 
@@ -24,7 +24,7 @@
       <form method="POST" action="{{ route('system-update.run') }}" data-confirm="Update to {{ $result['release']['tag'] }} now? The site is unavailable for a few minutes. The database is backed up first.">
         @csrf
         <input type="hidden" name="tag" value="{{ $result['release']['tag'] }}">
-        <button class="btn" type="submit" @disabled($running)>Update to {{ $result['release']['tag'] }}</button>
+        <button class="btn" type="submit" @disabled($running)><x-icon name="refresh"/>Update to {{ $result['release']['tag'] }}</button>
       </form>
     @else
       <p class="muted">Run <code>php artisan signage:update</code> on the server.</p>

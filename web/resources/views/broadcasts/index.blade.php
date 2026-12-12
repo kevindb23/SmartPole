@@ -8,12 +8,12 @@
 <div class="page-head">
   <div><h1>Broadcasts</h1><p class="muted">A broadcast chooses a screen layout, the playlists in each zone, and the devices that play them.</p></div>
   @if($manage)<div class="actions">
-    <form method="POST" action="{{ route('broadcasts.update-all') }}" data-confirm="Send the latest content to devices for every playing broadcast?">@csrf<button class="btn secondary" type="submit">Update all on devices</button></form>
-    <button type="button" class="btn" data-open="dlg-new">New broadcast</button></div>@endif
+    <form method="POST" action="{{ route('broadcasts.update-all') }}" data-confirm="Send the latest content to devices for every playing broadcast?">@csrf<button class="btn secondary" type="submit"><x-icon name="refresh"/>Update all on devices</button></form>
+    <button type="button" class="btn" data-open="dlg-new"><x-icon name="plus"/>New broadcast</button></div>@endif
 </div>
 <section class="panel flush">
   @if($manage)
-  <div class="toolbar"><button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled>Delete selected</button></div>
+  <div class="toolbar"><button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled><x-icon name="trash"/>Delete selected</button></div>
   <form id="bulk-form" method="POST" action="{{ route('broadcasts.destroy-many') }}" data-confirm="Delete the selected broadcasts? Playing broadcasts are stopped on their devices first.">@csrf @method('DELETE')</form>
   @endif
   @if($broadcasts->isEmpty())
@@ -49,7 +49,7 @@
         <label class="check"><input type="radio" name="devices" value="none"> Add devices later</label>
       </fieldset>
     </div>
-    <div class="dlg-foot"><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn">Create broadcast</button></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Cancel</button><button type="submit" class="btn"><x-icon name="plus"/>Create broadcast</button></div>
   </form>
 </dialog>
 @endif

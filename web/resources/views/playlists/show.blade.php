@@ -17,7 +17,7 @@
 <div class="crumbs"><a href="{{ $listRoute }}">{{ $isAd ? 'Advertising playlists' : 'Loopback playlists' }}</a> / {{ $playlist->name }}</div>
 <div class="page-head"><h1>{{ $playlist->name }}</h1>
   <div class="actions">@if($manage)
-    <form method="POST" action="{{ route('playlists.push', $playlist) }}">@csrf<button type="submit" class="btn secondary">Update playlist on devices</button></form>@endif</div></div>
+    <form method="POST" action="{{ route('playlists.push', $playlist) }}">@csrf<button type="submit" class="btn secondary"><x-icon name="refresh"/>Update playlist on devices</button></form>@endif</div></div>
 @include('partials.tabs', ['tabs' => $tabs, 'current' => $tab])
 
 @if($tab === 'info')
@@ -29,7 +29,7 @@
     <input type="hidden" name="mix_tracks" value="{{ $playlist->mix_tracks ? 1 : 0 }}">
     <div class="field"><label for="pl-name">Name</label><input id="pl-name" type="text" name="name" value="{{ old('name', $playlist->name) }}" required maxlength="120" @disabled(!$manage)></div>
     <div class="field"><label for="pl-desc">Description</label><textarea id="pl-desc" name="description" maxlength="1000" @disabled(!$manage)>{{ old('description', $playlist->description) }}</textarea></div>
-    @if($manage)<div class="form-actions"><button class="btn" type="submit">Save</button></div>@endif
+    @if($manage)<div class="form-actions"><button class="btn" type="submit"><x-icon name="save"/>Save</button></div>@endif
   </form>
 </section>
 <section class="panel">
@@ -52,12 +52,12 @@
 <section class="panel flush">
   <div class="toolbar">
     @if($manage)
-      <a class="btn" href="{{ route('tracks.create', $playlist) }}">Add tracks</a>
-      <button type="button" class="btn secondary" id="sort-toggle" @disabled($playlist->tracks->count() < 2)>Sort</button>
-      <button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled>Remove selected</button>
+      <a class="btn" href="{{ route('tracks.create', $playlist) }}"><x-icon name="plus"/>Add tracks</a>
+      <button type="button" class="btn secondary" id="sort-toggle" @disabled($playlist->tracks->count() < 2)><x-icon name="list"/>Sort</button>
+      <button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled><x-icon name="trash"/>Remove selected</button>
       <span class="spacer"></span>
       <span id="sort-hint" class="muted hidden">Use the arrows to move tracks, then save the order.</span>
-      <button type="submit" form="reorder-form" class="btn hidden" id="sort-save">Save order</button>
+      <button type="submit" form="reorder-form" class="btn hidden" id="sort-save"><x-icon name="save"/>Save order</button>
     @endif
   </div>
   @if($manage)
@@ -86,8 +86,8 @@
         @if($isAd)<td class="num">{{ $t->interval_min }}</td>@endif
         <td>@if($hasSched){{ $daysText($t->weekdays) }}@if($t->time_from || $t->time_to), {{ substr((string)$t->time_from,0,5) }}-{{ substr((string)$t->time_to,0,5) }}@endif @if($t->date_from || $t->date_to), {{ $t->date_from?->format('Y-m-d') }} to {{ $t->date_to?->format('Y-m-d') }}@endif @else <span class="muted">Always</span>@endif</td>
         <td class="actions-col">
-          <span class="move-btns hidden"><button type="button" class="btn secondary small" data-move="up" aria-label="Move {{ $t->name }} up">Up</button> <button type="button" class="btn secondary small" data-move="down" aria-label="Move {{ $t->name }} down">Down</button></span>
-          @if($manage)<button type="button" class="btn secondary small" data-open="dlg-track-{{ $t->id }}">Properties</button>@endif
+          <span class="move-btns hidden"><button type="button" class="btn secondary small" data-move="up" aria-label="Move {{ $t->name }} up"><x-icon name="arrow-up"/>Up</button> <button type="button" class="btn secondary small" data-move="down" aria-label="Move {{ $t->name }} down"><x-icon name="arrow-down"/>Down</button></span>
+          @if($manage)<button type="button" class="btn secondary small" data-open="dlg-track-{{ $t->id }}"><x-icon name="pencil"/>Properties</button>@endif
         </td>
       </tr>
     @endforeach
@@ -114,7 +114,7 @@
       <h3 style="margin-top:16px">Schedule</h3>
       @include('partials.schedule', ['item' => $t, 'plain' => true])
     </div>
-    <div class="dlg-foot"><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Cancel</button><button type="submit" class="btn"><x-icon name="save"/>Save</button></div>
   </form>
 </dialog>
 @endforeach
@@ -130,7 +130,7 @@
       <label class="check"><input type="radio" name="mix_tracks" value="1" @checked($playlist->mix_tracks)> Yes, play tracks in random order</label>
       <label class="check"><input type="radio" name="mix_tracks" value="0" @checked(!$playlist->mix_tracks)> No, play tracks in the listed order</label>
     </fieldset>
-    @if($manage)<div class="form-actions"><button class="btn" type="submit">Save</button></div>@endif
+    @if($manage)<div class="form-actions"><button class="btn" type="submit"><x-icon name="save"/>Save</button></div>@endif
   </form>
 </section>
 @endif

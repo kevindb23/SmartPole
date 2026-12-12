@@ -26,9 +26,9 @@
 <section class="panel">
   <h2>Controls</h2>
   <div class="actions">
-    <form method="POST" action="{{ route('broadcasts.play', $broadcast) }}">@csrf<button class="btn" type="submit" @disabled($playing)>Play</button></form>
-    <form method="POST" action="{{ route('broadcasts.stop', $broadcast) }}">@csrf<button class="btn secondary" type="submit" @disabled(!$playing)>Stop</button></form>
-    <form method="POST" action="{{ route('broadcasts.push', $broadcast) }}">@csrf<button class="btn secondary" type="submit" @disabled(!$playing)>Update on devices</button></form>
+    <form method="POST" action="{{ route('broadcasts.play', $broadcast) }}">@csrf<button class="btn" type="submit" @disabled($playing)><x-icon name="play"/>Play</button></form>
+    <form method="POST" action="{{ route('broadcasts.stop', $broadcast) }}">@csrf<button class="btn secondary" type="submit" @disabled(!$playing)><x-icon name="stop"/>Stop</button></form>
+    <form method="POST" action="{{ route('broadcasts.push', $broadcast) }}">@csrf<button class="btn secondary" type="submit" @disabled(!$playing)><x-icon name="refresh"/>Update on devices</button></form>
   </div>
   @if($mine->isEmpty())<p class="alert warning" style="margin-top:16px">No devices are assigned. Add devices on the Devices tab.</p>@endif
 </section>
@@ -57,7 +57,7 @@
       @endforeach
     </div>
     </fieldset>
-    @if($manage)<div class="form-actions"><button class="btn" type="submit">Save layout</button></div>@endif
+    @if($manage)<div class="form-actions"><button class="btn" type="submit"><x-icon name="save"/>Save layout</button></div>@endif
   </form>
 </section>
 
@@ -79,14 +79,14 @@
           <label>{{ $heading }}</label>
           <ul class="picked" data-picked>
             @foreach($z[$kind] as $p)
-              <li data-id="{{ $p->id }}"><span>{{ $p->name }}</span>@if($manage)<button type="button" class="link-btn danger" data-remove>Remove</button>@endif<input type="hidden" name="{{ $field }}[{{ $zi }}][]" value="{{ $p->id }}"></li>
+              <li data-id="{{ $p->id }}"><span>{{ $p->name }}</span>@if($manage)<button type="button" class="btn danger small" data-remove><x-icon name="trash"/>Remove</button>@endif<input type="hidden" name="{{ $field }}[{{ $zi }}][]" value="{{ $p->id }}"></li>
             @endforeach
           </ul>
           @if($manage)
           <div class="pick-add">
             <select data-select aria-label="Add {{ strtolower($heading) }} to zone {{ $zi + 1 }}"><option value="">Choose a playlist</option>
               @foreach($options as $p)<option value="{{ $p->id }}">{{ $p->name }}</option>@endforeach</select>
-            <button type="button" class="btn secondary" data-add>Add</button>
+            <button type="button" class="btn secondary" data-add><x-icon name="plus"/>Add</button>
           </div>
           @endif
         </div>
@@ -94,7 +94,7 @@
       </div>
     </div>
     @endforeach
-    @if($manage)<div class="form-actions"><button class="btn" type="submit">Save zones</button></div>@endif
+    @if($manage)<div class="form-actions"><button class="btn" type="submit"><x-icon name="save"/>Save zones</button></div>@endif
   </form>
 </section>
 
@@ -112,7 +112,7 @@
     <h3>Schedule</h3>
     @include('partials.schedule', ['item' => $broadcast])
     </fieldset>
-    @if($manage)<div class="form-actions"><button class="btn" type="submit">Save</button></div>@endif
+    @if($manage)<div class="form-actions"><button class="btn" type="submit"><x-icon name="save"/>Save</button></div>@endif
   </form>
 </section>
 @if($manage)
@@ -140,7 +140,7 @@
           <td>@if($busy)<span class="badge warn">In another broadcast</span>@elseif($assigned->contains($d->id))In this broadcast@else Available @endif</td>
         </tr>
       @endforeach</tbody></table></div>@endif
-    @if($manage && $devices->isNotEmpty())<div class="sticky-bar"><button class="btn" type="submit">Save devices</button></div>@endif
+    @if($manage && $devices->isNotEmpty())<div class="sticky-bar"><button class="btn" type="submit"><x-icon name="save"/>Save devices</button></div>@endif
   </form>
 </section>
 

@@ -33,7 +33,7 @@
     <div class="field"><label for="p-company">Company</label><input id="p-company" type="text" name="company" value="{{ old('company', $user->company) }}"></div>
     <div class="field"><label for="p-tz">Time zone</label>
       <select id="p-tz" name="timezone">@foreach($timezones as $tz)<option value="{{ $tz }}" @selected(old('timezone', $user->timezone) === $tz)>{{ $tz }}</option>@endforeach</select></div>
-    <div class="form-actions"><button class="btn" type="submit">Save details</button></div>
+    <div class="form-actions"><button class="btn" type="submit"><x-icon name="save"/>Save details</button></div>
   </form>
 </section>
 <section class="panel">
@@ -43,14 +43,14 @@
     <div class="field"><label for="cp">Current password</label><input id="cp" type="password" name="current_password" required autocomplete="current-password"></div>
     <div class="field"><label for="np">New password</label><input id="np" type="password" name="password" required autocomplete="new-password"></div>
     <div class="field"><label for="npc">Confirm new password</label><input id="npc" type="password" name="password_confirmation" required autocomplete="new-password"></div>
-    <div class="form-actions"><button class="btn" type="submit">Change password</button></div>
+    <div class="form-actions"><button class="btn" type="submit"><x-icon name="key"/>Change password</button></div>
   </form>
 </section>
 </div>
 
 @elseif($tab === 'users')
 <section class="panel flush">
-  <div class="panel-head"><h2>Virtual users</h2><button type="button" class="btn" data-open="dlg-user-new">Add user</button></div>
+  <div class="panel-head"><h2>Virtual users</h2><button type="button" class="btn" data-open="dlg-user-new"><x-icon name="plus"/>Add user</button></div>
   @if($virtualUsers->isEmpty())
     @include('partials.empty', ['text' => 'No virtual users yet. Add a user to give a colleague limited access to this account.'])
   @else
@@ -62,7 +62,7 @@
         <td>{{ $vu->name }}</td><td>{{ $vu->email }}</td>
         <td>@forelse(($vu->permissions ?? []) as $pk)<span class="badge info">{{ $permissions[$pk] ?? $pk }}</span> @empty <span class="muted">View only</span>@endforelse</td>
         <td class="actions-col">
-          <button type="button" class="btn secondary small" data-open="dlg-user-{{ $vu->id }}">Edit</button>
+          <button type="button" class="btn secondary small" data-open="dlg-user-{{ $vu->id }}"><x-icon name="pencil"/>Edit</button>
           @include('partials.delete-form', ['action' => route('profile.users.destroy', $vu), 'confirm' => 'Delete user '.$vu->name.'?'])
         </td>
       </tr>
@@ -83,7 +83,7 @@
         @foreach($permissions as $key => $desc)<label class="check"><input type="checkbox" name="permissions[]" value="{{ $key }}"> {{ $desc }}</label>@endforeach
       </fieldset>
     </div>
-    <div class="dlg-foot"><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn">Add user</button></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Cancel</button><button type="submit" class="btn"><x-icon name="plus"/>Add user</button></div>
   </form>
 </dialog>
 @foreach($virtualUsers as $vu)
@@ -99,7 +99,7 @@
         @foreach($permissions as $key => $desc)<label class="check"><input type="checkbox" name="permissions[]" value="{{ $key }}" @checked(in_array($key, $vu->permissions ?? [], true))> {{ $desc }}</label>@endforeach
       </fieldset>
     </div>
-    <div class="dlg-foot"><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Cancel</button><button type="submit" class="btn"><x-icon name="save"/>Save</button></div>
   </form>
 </dialog>
 @endforeach

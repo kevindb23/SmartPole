@@ -19,7 +19,7 @@
     body.querySelectorAll('.move-btns').forEach(function (m) { m.classList.toggle('hidden', !on); });
     save.classList.toggle('hidden', !on);
     hint.classList.toggle('hidden', !on);
-    toggle.textContent = on ? 'Cancel sort' : 'Sort';
+    toggle.lastChild.textContent = on ? 'Cancel sort' : 'Sort';
     if (!on) { window.location.reload(); }
   }
   toggle.addEventListener('click', function () { setMode(!on); });

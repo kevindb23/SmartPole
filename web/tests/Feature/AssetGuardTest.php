@@ -68,7 +68,7 @@ class AssetGuardTest extends FeatureTestCase
         $this->assertStringContainsString('class="nav-label"', $html);
         $this->assertGreaterThanOrEqual(4, substr_count($html, 'class="nav-label"'));
         $this->assertGreaterThanOrEqual(10, substr_count($html, 'class="nav-icon"'));
-        $this->assertMatchesRegularExpression('#<span class="avatar" aria-hidden="true">[A-Z]{1,2}</span><span class="nav-who"><span class="nav-name">Alexandra Longname-Example Administrator</span><span class="nav-role">Administrator#', $html);
+        $this->assertMatchesRegularExpression('#<span class="avatar" aria-hidden="true">[A-Z]{1,2}</span><span class="account-name">Alexandra Longname-Example Administrator</span>#', $html);
         foreach (['Dashboard', 'Files', 'Devices', 'Users', 'System update'] as $label) {
             $this->assertStringContainsString('<span>'.$label.'</span>', $html);
         }
@@ -79,7 +79,7 @@ class AssetGuardTest extends FeatureTestCase
         $css = file_get_contents(public_path('css/app.css'));
         $this->assertMatchesRegularExpression('/\.nav ul[^{]*\{[^}]*list-style:\s*none/', $css);
         $this->assertMatchesRegularExpression('/\.nav-icon\s*\{[^}]*flex:\s*none[^}]*width:\s*18px[^}]*height:\s*18px/', $css);
-        $this->assertMatchesRegularExpression('/\.nav-who\s*\{[^}]*flex-direction:\s*column/', $css);
+        $this->assertMatchesRegularExpression('/\.topbar\s*\{[^}]*height:\s*var\(--topbar-h\)/', $css);
         $this->assertMatchesRegularExpression('/\.main\s*\{[^}]*min-width:\s*0/', $css);
         $this->assertStringContainsString('body { overflow-x: hidden; }', $css);
     }

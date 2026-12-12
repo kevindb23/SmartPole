@@ -7,7 +7,7 @@
   <div class="field"><label for="email">Email</label><input id="email" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username"></div>
   <div class="field"><label for="password">Password</label><input id="password" type="password" name="password" required autocomplete="current-password"></div>
   <label class="check"><input type="checkbox" name="remember" value="1"> Keep me signed in</label>
-  <div class="form-actions"><button class="btn" type="submit">Sign in</button></div>
+  <div class="form-actions"><button class="btn" type="submit"><x-icon name="login"/>Sign in</button></div>
 </form>
 <p style="margin-top:16px">No account? <a href="{{ route('register') }}">Register</a></p>
 @endsection

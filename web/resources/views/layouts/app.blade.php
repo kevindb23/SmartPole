@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <title>@yield('title', 'Dashboard') - {{ config('app.name') }}</title>
+<link rel="preload" href="{{ asset('fonts/poppins/poppins-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ \App\Support\Assets::url('css/app.css') }}">
+<script>try{if(localStorage.getItem('signage-nav')==='collapsed'){document.documentElement.classList.add('nav-collapsed');}}catch(e){}</script>
 <link rel="icon" type="image/png" href="{{ asset('img/1wan-screenflash-icon-64.png') }}">
 </head>
 <body>
@@ -21,6 +23,10 @@
     'broadcasts' => '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
     'player' => '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
     'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    'menu' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    'download' => '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+    'help' => '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>',
+    'caret' => '<path d="M6 9l6 6 6-6"/>',
     'update' => '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
     'profile' => '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     'signout' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
@@ -32,9 +38,8 @@
   $kind = request()->route('kind');
 @endphp
 <div class="shell">
-  <header class="sidebar" id="sidebar">
+  <aside class="sidebar" id="sidebar">
     <a class="brand" href="{{ route('dashboard') }}" aria-label="{{ config('app.name') }}"><img src="{{ asset('img/logo.png') }}" alt="1WAN" height="120"></a>
-    <button type="button" class="menu-toggle" id="menu-toggle" aria-controls="sidebar-nav" aria-expanded="false">Menu</button>
     <nav aria-label="Main">
       <ul class="nav" id="sidebar-nav">
         <li class="nav-group"><span class="nav-label">Overview</span>
@@ -68,19 +73,37 @@
         </li>
         @endif
       </ul>
-      <ul class="nav-foot">
-        <li class="nav-user"><span class="avatar" aria-hidden="true">{{ $initials }}</span><span class="nav-who"><span class="nav-name">{{ $me->name }}</span><span class="nav-role">{{ $roleLabel }} &middot; v{{ config('signage.version') }}</span></span></li>
-        <li><a href="{{ route('profile') }}" @if(request()->routeIs('profile*')) aria-current="page" @endif>{{ $icon('profile') }}<span>Profile</span></a></li>
-        <li>
-          <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">{{ $icon('signout') }}<span>Sign out</span></button></form>
-        </li>
-      </ul>
+      <p class="nav-version">Version {{ config('signage.version') }}</p>
     </nav>
-  </header>
-  <main class="main" id="main">
-    @include('partials.flash')
-    @yield('content')
-  </main>
+  </aside>
+  <div class="content">
+    <header class="topbar">
+      <button type="button" class="topbar-toggle" id="nav-toggle" aria-controls="sidebar" aria-expanded="true" aria-label="Show or hide the menu">{{ $icon('menu') }}</button>
+      <div class="topbar-right">
+        <a class="topbar-link" href="{{ route('player.show') }}">{{ $icon('download') }}<span>Download</span></a>
+        <div class="account" id="account-menu">
+          <button type="button" class="topbar-link account-btn" id="account-btn" aria-haspopup="true" aria-expanded="false" aria-controls="account-list"><span class="avatar" aria-hidden="true">{{ $initials }}</span><span class="account-name">{{ $me->name }}</span>{{ $icon('caret') }}</button>
+          <ul class="account-list" id="account-list" hidden>
+            <li class="account-who"><span class="nav-name">{{ $me->name }}</span><span class="nav-role">{{ $roleLabel }}</span></li>
+            <li><a href="{{ route('profile') }}">{{ $icon('profile') }}<span>Profile</span></a></li>
+            <li><form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">{{ $icon('signout') }}<span>Sign out</span></button></form></li>
+          </ul>
+        </div>
+        <a class="topbar-link" href="https://github.com/kevindb23/SmartPole#readme" target="_blank" rel="noopener noreferrer">{{ $icon('help') }}<span>Help</span></a>
+      </div>
+    </header>
+    <nav class="titlebar" aria-label="Breadcrumb">
+      @php($crumb = trim($__env->yieldContent('title', 'Dashboard')))
+      <ol class="breadcrumb">
+        @if($crumb === 'Dashboard')<li aria-current="page">Dashboard</li>@else<li><a href="{{ route('dashboard') }}">Dashboard</a></li>@endif
+        @if($crumb !== 'Dashboard')<li aria-current="page">{{ $crumb }}</li>@endif
+      </ol>
+    </nav>
+    <main class="main" id="main">
+      @include('partials.flash')
+      @yield('content')
+    </main>
+  </div>
 </div>
 <script src="{{ \App\Support\Assets::url('js/app.js') }}" defer></script>
 @stack('scripts')

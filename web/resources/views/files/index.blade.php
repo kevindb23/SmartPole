@@ -27,16 +27,16 @@
 <section class="panel flush">
   <div class="toolbar">
     @if($manage)
-      <button type="button" class="btn" data-open="dlg-upload">Upload files</button>
-      <button type="button" class="btn secondary" data-open="dlg-folder">New folder</button>
-      <button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled>Delete selected</button>
+      <button type="button" class="btn" data-open="dlg-upload"><x-icon name="upload"/>Upload files</button>
+      <button type="button" class="btn secondary" data-open="dlg-folder"><x-icon name="folder-plus"/>New folder</button>
+      <button type="submit" form="bulk-form" class="btn danger outline" id="bulk-delete" disabled><x-icon name="trash"/>Delete selected</button>
     @endif
     <span class="spacer"></span>
     <form method="GET" action="{{ route('files.index') }}" role="search" class="actions">
       @if($fid)<input type="hidden" name="folder" value="{{ $fid }}">@endif
       <label for="q" class="sr-only">Search files</label>
       <input id="q" type="search" name="q" value="{{ $q }}" placeholder="Search by name">
-      <button type="submit" class="btn secondary">Search</button>
+      <button type="submit" class="btn"><x-icon name="search"/>Search</button>
       @if($q)<a href="{{ route('files.index', $fid ? ['folder' => $fid] : []) }}">Clear</a>@endif
     </form>
   </div>
@@ -59,7 +59,7 @@
         @if($manage)<td class="check-col"><input type="checkbox" name="folder_ids[]" value="{{ $f->id }}" form="bulk-form" data-row-check aria-label="Select folder {{ $f->name }}"></td>@endif
         <td><div class="name-cell"><span class="thumb ph">Dir</span><a href="{{ route('files.index', ['folder' => $f->id]) }}">{{ $f->name }}</a></div></td>
         <td>Folder</td><td class="num muted">{{ $f->files_count }} files</td><td></td><td></td><td></td>
-        <td class="actions-col">@if($manage)<button type="button" class="btn secondary small" data-rename data-kind="folder" data-action="{{ route('files.folders.update', $f) }}" data-name="{{ $f->name }}">Rename</button>@endif</td>
+        <td class="actions-col">@if($manage)<button type="button" class="btn secondary small" data-rename data-kind="folder" data-action="{{ route('files.folders.update', $f) }}" data-name="{{ $f->name }}"><x-icon name="pencil"/>Rename</button>@endif</td>
       </tr>
     @endforeach
     @foreach($files as $file)
@@ -74,8 +74,8 @@
         <td class="num">{{ $file->playlists_used }}</td>
         <td class="num">{{ $file->devices_count }}</td>
         <td class="actions-col">
-          <a class="btn secondary small" href="{{ route('files.download', $file) }}">Download</a>
-          @if($manage)<button type="button" class="btn secondary small" data-rename data-kind="file" data-action="{{ route('files.update', $file) }}" data-name="{{ $file->name }}" data-folder="{{ $file->folder_id }}">Rename or move</button>@endif
+          <a class="btn secondary small" href="{{ route('files.download', $file) }}"><x-icon name="download"/>Download</a>
+          @if($manage)<button type="button" class="btn secondary small" data-rename data-kind="file" data-action="{{ route('files.update', $file) }}" data-name="{{ $file->name }}" data-folder="{{ $file->folder_id }}"><x-icon name="pencil"/>Rename or move</button>@endif
         </td>
       </tr>
     @endforeach
@@ -90,7 +90,7 @@
     <input type="hidden" name="parent_id" value="{{ $fid }}">
     <div class="dlg-head"><h2>New folder</h2></div>
     <div class="dlg-body"><div class="field"><label for="nf-name">Folder name</label><input id="nf-name" type="text" name="name" required maxlength="120"></div></div>
-    <div class="dlg-foot"><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn">Create folder</button></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Cancel</button><button type="submit" class="btn"><x-icon name="plus"/>Create folder</button></div>
   </form>
 </dialog>
 
@@ -110,7 +110,7 @@
           @endforeach
         </select></div>
     </div>
-    <div class="dlg-foot"><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn">Save</button></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Cancel</button><button type="submit" class="btn"><x-icon name="save"/>Save</button></div>
   </form>
 </dialog>
 
@@ -120,14 +120,14 @@
     <p class="muted">Allowed: {{ implode(', ', $exts) }}. Maximum 2 GB per file. Nothing is sent until you press Upload.</p>
     <div class="actions" style="margin-bottom:16px">
       <input type="file" id="up-input" multiple class="sr-only" accept="{{ '.'.implode(',.', $exts) }}">
-      <label for="up-input" class="btn secondary" style="margin:0;font-weight:400">Add files</label>
+      <label for="up-input" class="btn secondary" style="margin:0;font-weight:400"><x-icon name="plus"/>Add files</label>
     </div>
     <div id="up-empty" class="empty">No files added yet.</div>
     <div class="table-wrap hidden" id="up-wrap"><table>
       <thead><tr><th>Name</th><th class="num">Size</th><th>Status</th><th></th></tr></thead>
       <tbody id="up-rows"></tbody></table></div>
   </div>
-  <div class="dlg-foot"><button type="button" class="btn secondary" id="up-close">Close</button><button type="button" class="btn" id="up-all" disabled>Upload all</button></div>
+  <div class="dlg-foot"><button type="button" class="btn secondary" id="up-close"><x-icon name="x"/>Close</button><button type="button" class="btn" id="up-all" disabled><x-icon name="upload"/>Upload all</button></div>
 </dialog>
 @endif
 @endsection

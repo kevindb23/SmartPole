@@ -4,7 +4,7 @@
 @php($fs = fn($b) => \Illuminate\Support\Number::fileSize((int) $b, 1))
 @php($self = $target->id === $me->id)
 <div class="page-head">
-  <div><h1>{{ $target->name }}</h1><p class="muted"><a href="{{ route('users.index') }}">Back to Users</a></p></div>
+  <div><h1>{{ $target->name }}</h1><p class="muted"><a class="inline-action" href="{{ route('users.index') }}"><x-icon name="arrow-left"/>Back to Users</a></p></div>
 </div>
 
 @if($shownPassword)
@@ -43,7 +43,7 @@
       @include('users._perms', ['selectedPreset' => null, 'selectedPerms' => $selectedPerms])
     @endif
     <div class="field"><label for="u-pw">New password</label><input id="u-pw" type="password" name="password" autocomplete="new-password" minlength="8"><div class="hint">Leave empty to keep the current password.</div></div>
-    <div class="form-actions"><button class="btn" type="submit">Save</button></div>
+    <div class="form-actions"><button class="btn" type="submit"><x-icon name="save"/>Save</button></div>
   </form>
 </section>
 
@@ -55,7 +55,7 @@
     @csrf @method('PUT')
     <div class="field"><label for="l-dev">Device limit</label><input id="l-dev" type="number" name="device_limit" min="0" max="100000" value="{{ old('device_limit', $target->device_limit) }}" required></div>
     <div class="field"><label for="l-q">Storage quota (MB)</label><input id="l-q" type="number" name="quota_mb" min="0" max="10485760" value="{{ old('quota_mb', intdiv((int) $target->quota_bytes, 1048576)) }}" required></div>
-    <div class="form-actions"><button class="btn" type="submit">Save limits</button></div>
+    <div class="form-actions"><button class="btn" type="submit"><x-icon name="save"/>Save limits</button></div>
   </form>
 </section>
 @endif
@@ -64,16 +64,16 @@
   <h2>Actions</h2>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     @if(! $target->hasVerifiedEmail())
-      <form method="POST" action="{{ route('users.verify', $target->id) }}">@csrf<button class="btn secondary" type="submit">Mark email verified</button></form>
-      <form method="POST" action="{{ route('users.resend', $target->id) }}">@csrf<button class="btn secondary" type="submit">Resend verification email</button></form>
+      <form method="POST" action="{{ route('users.verify', $target->id) }}">@csrf<button class="btn secondary" type="submit"><x-icon name="user-check"/>Mark email verified</button></form>
+      <form method="POST" action="{{ route('users.resend', $target->id) }}">@csrf<button class="btn secondary" type="submit"><x-icon name="refresh"/>Resend verification email</button></form>
     @endif
     @if($target->disabled_at)
-      <form method="POST" action="{{ route('users.enable', $target->id) }}">@csrf<button class="btn secondary" type="submit">Re-enable</button></form>
+      <form method="POST" action="{{ route('users.enable', $target->id) }}">@csrf<button class="btn secondary" type="submit"><x-icon name="user-check"/>Re-enable</button></form>
     @elseif(! $self)
-      <form method="POST" action="{{ route('users.suspend', $target->id) }}" data-confirm="Suspend {{ $target->name }}? They are signed out and cannot sign in until re-enabled.">@csrf<button class="btn secondary" type="submit">Suspend</button></form>
+      <form method="POST" action="{{ route('users.suspend', $target->id) }}" data-confirm="Suspend {{ $target->name }}? They are signed out and cannot sign in until re-enabled.">@csrf<button class="btn warning" type="submit"><x-icon name="user-x"/>Suspend</button></form>
     @endif
     @if(! $self)
-      <button type="button" class="btn danger outline" data-open="dlg-delete">Delete user</button>
+      <button type="button" class="btn danger outline" data-open="dlg-delete"><x-icon name="trash"/>Delete user</button>
     @endif
   </div>
   @if($self)<p class="muted" style="margin-top:12px">You cannot suspend or delete yourself.</p>@endif
@@ -91,7 +91,7 @@
       @if($target->parent_id === null) All of their devices, files, playlists, broadcasts and team members are removed, and their stored files are deleted from the disk.@endif
       This cannot be undone.</p>
     </div>
-    <div class="dlg-foot"><button type="button" class="btn secondary" data-close>Cancel</button><button type="submit" class="btn danger">Delete {{ $target->name }}</button></div>
+    <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Cancel</button><button type="submit" class="btn danger"><x-icon name="trash"/>Delete {{ $target->name }}</button></div>
   </form>
 </dialog>
 @endif

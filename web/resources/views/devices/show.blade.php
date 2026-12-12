@@ -47,7 +47,7 @@
     <thead><tr><th>Time</th><th>Command</th><th>Status</th><th>Result</th><th></th></tr></thead>
     <tbody>@foreach($commands as $c)
       <tr><td class="nowrap">{{ $fdt($c->created_at) }}</td><td>{{ $commandTypes[$c->type] ?? $c->type }}</td><td>@include('partials.badge', ['state' => $c->status])</td><td>{{ \Illuminate\Support\Str::limit($c->result, 120) }}</td>
-        <td class="actions-col">@if(in_array($c->type, ['screenshot','log']) && $c->status === 'successful')<a class="btn secondary small" href="{{ route('devices.commands.file', [$device, $c]) }}">Download</a>@endif</td></tr>
+        <td class="actions-col">@if(in_array($c->type, ['screenshot','log']) && $c->status === 'successful')<a class="btn secondary small" href="{{ route('devices.commands.file', [$device, $c]) }}"><x-icon name="download"/>Download</a>@endif</td></tr>
     @endforeach</tbody></table></div>@endif
 </section>
 
@@ -61,7 +61,7 @@
     <div class="field"><label for="dv-name">Name</label><input id="dv-name" type="text" name="name" value="{{ old('name', $device->name) }}" required maxlength="120"></div>
     @include('partials.device-settings', ['settings' => $device->settings ?? $defaults, 'prefix' => 'dv'])
     </fieldset>
-    @if($manage)<div class="form-actions"><button class="btn" type="submit">Save</button></div>@endif
+    @if($manage)<div class="form-actions"><button class="btn" type="submit"><x-icon name="save"/>Save</button></div>@endif
   </form>
 </section>
 @if($manage)
@@ -72,14 +72,14 @@
   <div class="actions">
   @foreach($commandTypes as $type => $label)
     <form method="POST" action="{{ route('devices.command', $device) }}" @if(in_array($type, ['restart','reset_broadcast','clear_cache'])) data-confirm="{{ $label }} on this device?" @endif>
-      @csrf <input type="hidden" name="type" value="{{ $type }}"><button type="submit" class="btn secondary">{{ $label }}</button></form>
+      @csrf <input type="hidden" name="type" value="{{ $type }}"><button type="submit" class="btn secondary"><x-icon :name="$type === 'restart' ? 'power' : ($type === 'screenshot' ? 'download' : 'refresh')"/>{{ $label }}</button></form>
   @endforeach
   </div>
 </section>
 <section class="panel">
   <h2>Deactivate</h2>
   <p class="muted">Removes the device from your account and from its broadcast. The screen shows a new code afterwards.</p>
-  @include('partials.delete-form', ['action' => route('devices.destroy', $device), 'label' => 'Deactivate device', 'confirm' => 'Deactivate '.$device->name.'?', 'class' => 'btn danger'])
+  @include('partials.delete-form', ['action' => route('devices.destroy', $device), 'label' => 'Deactivate device', 'confirm' => 'Deactivate '.$device->name.'?', 'class' => 'btn warning'])
 </section>
 </div>
 @endif
