@@ -10,6 +10,7 @@ use App\Http\Controllers\PlayerAppController;
 use App\Http\Controllers\PlaylistController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TrackController;
+use App\Http\Controllers\SystemUpdateController;
 use App\Http\Controllers\UserAdminController;
 use App\Http\Controllers\VerificationController;
 use Illuminate\Support\Facades\Route;
@@ -53,6 +54,13 @@ Route::middleware(['auth', 'active', 'verified.signage'])->group(function () {
         Route::post('/{user}/suspend', [UserAdminController::class, 'suspend'])->name('suspend');
         Route::post('/{user}/enable', [UserAdminController::class, 'enable'])->name('enable');
         Route::delete('/{user}', [UserAdminController::class, 'destroy'])->name('destroy');
+    });
+    // System Update module (platform administrators only)
+    Route::middleware('admin')->prefix('system-update')->name('system-update.')->group(function () {
+        Route::get('/', [SystemUpdateController::class, 'index'])->name('index');
+        Route::post('/check', [SystemUpdateController::class, 'check'])->name('check');
+        Route::post('/run', [SystemUpdateController::class, 'run'])->name('run');
+        Route::get('/status', [SystemUpdateController::class, 'status'])->name('status');
     });
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 

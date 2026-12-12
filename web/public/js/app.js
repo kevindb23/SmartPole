@@ -90,4 +90,34 @@
       });
     }
   }
+
+  // System update: copy the manual commands, and follow a running update.
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var el = document.querySelector(b.getAttribute('data-copy'));
+      if (el && navigator.clipboard) { navigator.clipboard.writeText(el.textContent).then(function () { b.textContent = 'Copied'; }); }
+    });
+  });
+  var prog = document.getElementById('update-progress');
+  if (prog && prog.getAttribute('data-active') === '1') {
+    var secret = prog.getAttribute('data-secret');
+    var poll = function () {
+      fetch(prog.getAttribute('data-status-url'), { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) {
+          if (r.status === 503 && secret) { return fetch('/' + secret, { credentials: 'same-origin' }).then(function () { return null; }); }
+          return r.ok ? r.json() : null;
+        })
+        .then(function (d) {
+          if (d && d.state) {
+            document.getElementById('update-state').textContent = (d.state.state || '').replace(/_/g, ' ');
+            document.getElementById('update-step').textContent = d.state.step || '';
+            var log = document.getElementById('update-log'); log.textContent = d.log || ''; log.scrollTop = log.scrollHeight;
+            if (['done', 'failed', 'rolled_back'].indexOf(d.state.state) !== -1) { return; }
+          }
+          setTimeout(poll, 2500);
+        })
+        .catch(function () { setTimeout(poll, 4000); });
+    };
+    poll();
+  }
 })();

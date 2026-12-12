@@ -20,7 +20,8 @@
     'devices' => '<rect x="2" y="4" width="20" height="13" rx="1"/><path d="M8 21h8M12 17v4"/>',
     'broadcasts' => '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
     'player' => '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
-    'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    'update' => '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
     'profile' => '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     'signout' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   ];
@@ -62,12 +63,13 @@
         <li class="nav-group"><span class="nav-label">Admin</span>
           <ul>
             <li><a href="{{ route('users.index') }}" @if(request()->routeIs('users.*')) aria-current="page" @endif>{{ $icon('users') }}<span>Users</span></a></li>
+            <li><a href="{{ route('system-update.index') }}" @if(request()->routeIs('system-update.*')) aria-current="page" @endif>{{ $icon('update') }}<span>System update</span></a></li>
           </ul>
         </li>
         @endif
       </ul>
       <ul class="nav-foot">
-        <li class="nav-user"><span class="avatar" aria-hidden="true">{{ $initials }}</span><span class="nav-who"><span class="nav-name">{{ $me->name }}</span><span class="nav-role">{{ $roleLabel }}</span></span></li>
+        <li class="nav-user"><span class="avatar" aria-hidden="true">{{ $initials }}</span><span class="nav-who"><span class="nav-name">{{ $me->name }}</span><span class="nav-role">{{ $roleLabel }} &middot; v{{ config('signage.version') }}</span></span></li>
         <li><a href="{{ route('profile') }}" @if(request()->routeIs('profile*')) aria-current="page" @endif>{{ $icon('profile') }}<span>Profile</span></a></li>
         <li>
           <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">{{ $icon('signout') }}<span>Sign out</span></button></form>
