@@ -304,6 +304,23 @@ class SystemUpdateTest extends FeatureTestCase
         $this->assertSame(['php artisan config:cache', 'php artisan route:cache', 'php artisan view:cache'], array_slice($cmds, $i + 1, 3));
     }
 
+    public function test_a_failed_player_fetch_only_warns_after_a_successful_update(): void
+    {
+        $shell = $this->fakeShell([
+            'rev-parse --show-toplevel' => ['code' => 0, 'out' => '/srv/signage'],
+            'rev-parse --abbrev-ref' => ['code' => 0, 'out' => 'main'],
+            'rev-parse HEAD' => ['code' => 0, 'out' => 'abc123'],
+            'signage:fetch-player' => ['code' => 1, 'out' => 'GitHub down'],
+        ]);
+        $u = new Updater($shell);
+        $this->assertTrue($u->run('v1.3.0', false, false, 's5'));
+        $this->assertSame('done', $u->status()['state']);
+        $this->assertStringContainsString('Warning: the player APK was not fetched', $u->logTail());
+        $joined = implode("\n", $shell->calls);
+        $this->assertGreaterThan(strpos($joined, 'artisan up'), strpos($joined, 'signage:fetch-player'));
+        $this->assertStringNotContainsString('git checkout --force main', $joined, 'no rollback');
+    }
+
     public function test_sqlite_backup_is_created_and_only_five_are_kept(): void
     {
         $u = new Updater(new Shell);

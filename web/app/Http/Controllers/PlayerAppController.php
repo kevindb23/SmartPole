@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Update\PlayerFetcher;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -11,6 +12,13 @@ class PlayerAppController extends Controller
     private function apkPath(): string
     {
         return storage_path('app/player/signage-player.apk');
+    }
+
+    public function fetch(PlayerFetcher $fetcher)
+    {
+        $r = $fetcher->fetch();
+
+        return redirect()->route('player.show')->with($r['ok'] ? 'status' : 'error', $r['ok'] ? 'Player '.$r['version'].' downloaded.' : $r['error']);
     }
 
     public function show(Request $request)

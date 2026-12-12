@@ -124,6 +124,7 @@ Route::middleware(['auth', 'active', 'verified.signage'])->group(function () {
 
     // Player app (APK) page
     Route::get('/player', [PlayerAppController::class, 'show'])->name('player.show');
+    Route::post('/player/fetch', [PlayerAppController::class, 'fetch'])->middleware('admin')->name('player.fetch');
 
     // Broadcasts
     Route::get('/broadcasts', [BroadcastController::class, 'index'])->name('broadcasts.index');

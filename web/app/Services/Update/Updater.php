@@ -279,6 +279,14 @@ class Updater
             return $this->fail($e->getMessage().' The previous version was restored.', 'rolled_back');
         }
 
+        // Best effort: fetch the player APK of this release with the new code. A failure only warns.
+        try {
+            $f = $this->artisan(['signage:fetch-player']);
+            $this->log($f['code'] === 0 ? 'Player APK: '.$f['out'] : 'Warning: the player APK was not fetched ('.mb_substr($f['out'], 0, 160).')');
+        } catch (\Throwable $e) {
+            $this->log('Warning: the player APK was not fetched.');
+        }
+
         $this->pruneBackups();
         $this->log('Update finished. Now running '.$tag);
         $this->setStatus(['state' => 'done', 'step' => 'Finished', 'finished_at' => now()->toIso8601String()]);
