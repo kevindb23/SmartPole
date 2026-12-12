@@ -35,7 +35,9 @@ class Playback(private val ctx: Context, private val container: ZonesLayout, pri
         if (m == null || !m.isPlay) return
         val tz = m.schedule?.timezone ?: "UTC"
         zones = m.zones.map { ZoneController(ctx, it, tz, this) }
-        zones.forEach { container.addZone(it.view, it.zone.rect) }
+        val fz = m.zones.firstOrNull { it.index == m.focusZone }
+        container.setCanvas(m.screenW, m.screenH, fz?.rect, if (fz != null) m.focusMode else "none")
+        zones.forEach { container.addZone(it.view, it.zone.rect, it.zone.z) }
         tick()
     }
 

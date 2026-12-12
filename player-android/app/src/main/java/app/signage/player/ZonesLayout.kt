@@ -3,28 +3,45 @@ package app.signage.player
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
-import kotlin.math.roundToInt
 
-/** Places each child at its percent rectangle [x, y, w, h] of this view. */
+/**
+ * Places each zone at its percent rectangle of the design canvas, mapped to the display
+ * with the optional focus transform. Zones are stacked by ascending z (manifest order on ties).
+ */
 class ZonesLayout(ctx: Context) : ViewGroup(ctx) {
-    private val rects = ArrayList<FloatArray>()
+    private class Item(val v: View, val rect: FloatArray, val z: Int, val order: Int)
+    private val items = ArrayList<Item>()
+    private var designW = 0f
+    private var designH = 0f
+    private var focus: FloatArray? = null
+    private var mode = "none"
 
-    fun addZone(v: View, rect: FloatArray) {
-        rects.add(rect)
-        addView(v)
+    init { clipChildren = true; clipToPadding = true }
+
+    /** Describe the canvas before adding zones. focusRect is the percent rect of the focus zone. */
+    fun setCanvas(w: Float, h: Float, focusRect: FloatArray?, focusMode: String) {
+        designW = w; designH = h; focus = focusRect; mode = focusMode
+        requestLayout()
+    }
+
+    fun addZone(v: View, rect: FloatArray, z: Int = 0) {
+        items.add(Item(v, rect, z, items.size))
+        items.sortWith(compareBy<Item>({ it.z }, { it.order }))
+        removeAllViews()
+        items.forEach { addView(it.v) }
     }
 
     fun clearZones() {
         removeAllViews()
-        rects.clear()
+        items.clear()
+        designW = 0f; designH = 0f; focus = null; mode = "none"
     }
 
     private fun edges(i: Int, w: Int, h: Int): IntArray {
-        val r = rects[i]
-        return intArrayOf(
-            (w * r[0] / 100f).roundToInt(), (h * r[1] / 100f).roundToInt(),
-            (w * (r[0] + r[2]) / 100f).roundToInt(), (h * (r[1] + r[3]) / 100f).roundToInt(),
-        )
+        val usable = designW >= 1f && designH >= 1f
+        val t = if (usable) LayoutMath.transform(designW, designH, w.toFloat(), h.toFloat(), focus, mode)
+        else LayoutMath.Transform(w / 100f, h / 100f, 0f, 0f)
+        return LayoutMath.edges(items[i].rect, designW, designH, t, usable)
     }
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {

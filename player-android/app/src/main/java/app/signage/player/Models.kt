@@ -30,7 +30,7 @@ data class Track(
 data class PlaylistM(val id: Int, val name: String, val mix: Boolean, val tracks: List<Track>)
 
 /** rect = x, y, w, h in percent of the screen. */
-data class Zone(val index: Int, val rect: FloatArray, val loop: List<PlaylistM>, val ads: List<PlaylistM>)
+data class Zone(val index: Int, val rect: FloatArray, val loop: List<PlaylistM>, val ads: List<PlaylistM>, val z: Int = 0, val fit: String = "contain")
 
 data class ScheduleM(
     val dateFrom: String?, val dateTo: String?, val timeFrom: String?, val timeTo: String?,
@@ -44,6 +44,10 @@ data class Manifest(
     val name: String?,
     val layout: String?,
     val zones: List<Zone>,
+    val screenW: Float = 0f,
+    val screenH: Float = 0f,
+    val focusZone: Int? = null,
+    val focusMode: String = "none",
     val schedule: ScheduleM?,
     val files: List<FileSpec>,
 ) {
@@ -54,17 +58,30 @@ data class Manifest(
             val b = o.optJSONObject("broadcast")
             val zones = ArrayList<Zone>()
             var sched: ScheduleM? = null
+            var sw = 0f; var sh = 0f; var fz: Int? = null; var fm = "none"
             if (b != null) {
+                b.optJSONObject("screen")?.let { sw = it.optDouble("width", 0.0).toFloat(); sh = it.optDouble("height", 0.0).toFloat() }
+                b.optJSONObject("focus")?.let {
+                    if (!it.isNull("zone")) fz = it.optInt("zone")
+                    fm = it.optString("mode", "none")
+                }
                 val za = b.optJSONArray("zones") ?: JSONArray()
                 for (i in 0 until za.length()) {
                     val z = za.getJSONObject(i)
-                    val r = z.getJSONArray("rect")
+                    val rect = if (z.has("x") && z.has("w")) {
+                        floatArrayOf(z.optDouble("x").toFloat(), z.optDouble("y").toFloat(), z.optDouble("w").toFloat(), z.optDouble("h").toFloat())
+                    } else {
+                        val r = z.getJSONArray("rect")
+                        floatArrayOf(r.getDouble(0).toFloat(), r.getDouble(1).toFloat(), r.getDouble(2).toFloat(), r.getDouble(3).toFloat())
+                    }
+                    if (rect.any { it.isNaN() } || rect[2] <= 0f || rect[3] <= 0f) continue   // tiny or broken zone: skip
+                    val fit = z.optString("fit", "contain").let { if (it == "cover" || it == "stretch") it else "contain" }
                     zones.add(
                         Zone(
-                            z.optInt("index", i),
-                            floatArrayOf(r.getDouble(0).toFloat(), r.getDouble(1).toFloat(), r.getDouble(2).toFloat(), r.getDouble(3).toFloat()),
+                            z.optInt("index", i), rect,
                             playlists(z.optJSONArray("loopback")),
                             playlists(z.optJSONArray("advertising")),
+                            z.optInt("z", 0), fit,
                         )
                     )
                 }
@@ -78,7 +95,7 @@ data class Manifest(
                 val f = fa.getJSONObject(i)
                 files.add(FileSpec(f.getString("uuid"), f.getLong("size"), f.getString("sha256").lowercase()))
             }
-            return Manifest(o.getString("version"), o.optInt("revision", 0), o.optString("action", "stop"), b?.str("name"), b?.str("layout"), zones, sched, files)
+            return Manifest(o.getString("version"), o.optInt("revision", 0), o.optString("action", "stop"), b?.str("name"), b?.str("layout"), zones, sw, sh, fz, fm, sched, files)
         }
 
         private fun playlists(a: JSONArray?): List<PlaylistM> {

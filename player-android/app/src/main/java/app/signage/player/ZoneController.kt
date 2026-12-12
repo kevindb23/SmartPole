@@ -39,12 +39,12 @@ class ZoneController(
     private val exo: ExoPlayer = ExoPlayer.Builder(ctx).build()
     private val playerView = PlayerView(ctx).apply {
         useController = false
-        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+        resizeMode = when (zone.fit) { "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT }
         setShutterBackgroundColor(Color.BLACK)
         player = exo
         visibility = View.GONE
     }
-    private val image = ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; visibility = View.GONE }
+    private val image = ImageView(ctx).apply { scaleType = when (zone.fit) { "cover" -> ImageView.ScaleType.CENTER_CROP; "stretch" -> ImageView.ScaleType.FIT_XY; else -> ImageView.ScaleType.FIT_CENTER }; visibility = View.GONE }
     private val overlay = FrameLayout(ctx).apply { visibility = View.GONE }
     private var webView: WebView? = null
     private var widget: Widget? = null
