@@ -13,9 +13,8 @@ class Store(ctx: Context) {
     val webDir = File(ctx.filesDir, "web")
     val manifestFile = File(ctx.filesDir, "manifest.json")
 
-    var baseUrl: String
-        get() = sp.getString("base", null)?.takeIf { it.isNotBlank() } ?: BuildConfig.DEFAULT_SERVER_URL.trimEnd('/')
-        set(v) = sp.edit().putString("base", v).apply()
+    /** Fixed at build time (-PserverUrl). There is no user-facing setting for it. */
+    val baseUrl: String get() = BuildConfig.DEFAULT_SERVER_URL.trimEnd('/')
     var token: String?
         get() = sp.getString("token", null)
         set(v) = sp.edit().putString("token", v).apply()

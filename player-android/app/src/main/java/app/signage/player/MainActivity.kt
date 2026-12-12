@@ -52,12 +52,10 @@ class MainActivity : Activity() {
     private lateinit var pairStatus: TextView
     private lateinit var menu: LinearLayout
     private lateinit var menuTitle: TextView
-    private lateinit var urlEdit: EditText
     private lateinit var menuCancel: Button
     private lateinit var menuReset: Button
     private lateinit var menuOverlay: Button
     private lateinit var menuError: TextView
-    private lateinit var pairChange: Button
     private lateinit var account: AccountPanel
 
     private val handler = Handler(Looper.getMainLooper())
@@ -80,8 +78,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         engine = (application as App).engine
-        // Provisioning: adb shell am start -n app.signage.player/.MainActivity --es server_url http://192.168.1.10:8101
-        intent?.getStringExtra("server_url")?.let { if (engine.store.baseUrl.isBlank()) engine.store.baseUrl = normalizeUrl(it) }
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -137,10 +133,8 @@ class MainActivity : Activity() {
         pairing.addView(text("In the web dashboard open Devices, press Activate device and enter this code.", 20f, Color.WHITE).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
         pairStatus = text("", 16f, Color.parseColor("#9CA3AF")).apply { setPadding(0, dp(16), 0, dp(16)); gravity = Gravity.CENTER }
         pairing.addView(pairStatus)
-        pairChange = flatButton("Change server").apply { visibility = View.GONE; setOnClickListener { openMenu() } }
         val acct = flatButton("Sign in or create account").apply { setOnClickListener { account.open() } }
         pairing.addView(acct, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
-        pairing.addView(pairChange, LinearLayout.LayoutParams(-2, -2))
         return pairing
     }
 
@@ -149,25 +143,14 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK); visibility = View.GONE
             setPadding(dp(48), dp(24), dp(48), dp(24)); isClickable = true
         }
-        menuTitle = text("Server", 26f, Color.WHITE, true)
+        menuTitle = text("Device settings", 26f, Color.WHITE, true)
         menu.addView(menuTitle)
-        menu.addView(text("Server address, for example http://192.168.1.10:8101", 16f, Color.parseColor("#9CA3AF")).apply { setPadding(0, dp(8), 0, dp(8)) })
-        urlEdit = EditText(this).apply {
-            setTextColor(Color.WHITE); textSize = 22f; setSingleLine(true)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_DONE; hint = "http://"; setHintTextColor(Color.GRAY)
-            background = GradientDrawable().apply { setColor(Color.BLACK); setStroke(dp(2), Color.WHITE) }
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setOnEditorActionListener { _, a, _ -> if (a == EditorInfo.IME_ACTION_DONE) { saveServer(); true } else false }
-        }
-        menu.addView(urlEdit, LinearLayout.LayoutParams(dp(560), -2))
         menuError = text("", 16f, Color.parseColor("#F87171")).apply { setPadding(0, dp(8), 0, dp(8)) }
         menu.addView(menuError)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        val save = flatButton("Save").apply { setOnClickListener { saveServer() } }
         menuCancel = flatButton("Close").apply { setOnClickListener { closeMenu() } }
         menuReset = flatButton("Unpair device").apply { setOnClickListener { engine.resetDevice(); closeMenu() } }
-        for (b in listOf(save, menuCancel, menuReset)) row.addView(b, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
+        for (b in listOf(menuCancel, menuReset)) row.addView(b, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
         menu.addView(row)
         menuOverlay = flatButton("Allow start on boot (Android 10+)").apply {
             setOnClickListener {
@@ -180,34 +163,14 @@ class MainActivity : Activity() {
         return menu
     }
 
-    private fun normalizeUrl(raw: String): String {
-        var u = raw.trim()
-        if (u.isEmpty()) return ""
-        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://$u"
-        u = u.trimEnd('/')
-        if (u.endsWith("/api/device")) u = u.removeSuffix("/api/device")
-        return u
-    }
-
-    private fun saveServer() {
-        val u = normalizeUrl(urlEdit.text.toString())
-        if (u.isEmpty() || Uri.parse(u).host.isNullOrEmpty()) { menuError.text = "Enter a valid address"; return }
-        menuError.text = ""
-        engine.changeServer(u)
-        closeMenu()
-    }
 
     private fun openMenu() {
         menuOpen = true
-        urlEdit.setText(engine.store.baseUrl)
         menuError.text = ""
-        val setup = lastUi.mode == Mode.SETUP
-        menuTitle.text = if (setup) "Connect to a server" else "Server settings"
-        menuCancel.visibility = if (setup) View.GONE else View.VISIBLE
         menuReset.visibility = if (lastUi.mode == Mode.PLAYER) View.VISIBLE else View.GONE
         menuOverlay.visibility = if (Build.VERSION.SDK_INT >= 29 && !Settings.canDrawOverlays(this)) View.VISIBLE else View.GONE
         render()
-        urlEdit.requestFocus()
+        menuCancel.requestFocus()
     }
 
     private fun closeMenu() {
@@ -231,7 +194,7 @@ class MainActivity : Activity() {
         if (ui.mode == Mode.PAIRING) {
             val c = ui.duid ?: "------"
             codeText.text = if (c.length == 6) c.substring(0, 3) + " " + c.substring(3) else c
-            pairStatus.text = (ui.message ?: "Waiting for activation...") + "\n" + engine.store.baseUrl
+            pairStatus.text = (ui.message ?: "Waiting for activation...")
             if (!menuOpen) pairing.requestFocus()
         }
     }

@@ -71,13 +71,6 @@ class Engine(private val app: Application) {
         scope.launch { mainLoop() }
     }
 
-    fun changeServer(url: String) {
-        scope.launch {
-            syncJob?.cancelAndJoin()
-            if (url != store.baseUrl) { wipeAll(); store.baseUrl = url }
-            wake.trySend(Unit)
-        }
-    }
 
     fun pollNow() { wake.trySend(Unit) }
 
@@ -102,7 +95,7 @@ class Engine(private val app: Application) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            AccountResult(false, null, 0, "Cannot reach the server", null, 0)
+            AccountResult(false, null, 0, "No internet connection. Check the network and try again.", null, 0)
         }
     }
 
@@ -163,7 +156,7 @@ class Engine(private val app: Application) {
 
     private fun netProblem(msg: String) {
         Dbg.log("network: $msg")
-        if (ui.value.mode == Mode.PAIRING) ui.value = ui.value.copy(message = "Cannot reach server: $msg")
+        if (ui.value.mode == Mode.PAIRING) ui.value = ui.value.copy(message = "No internet connection. Retrying...")
     }
 
     private fun register() {

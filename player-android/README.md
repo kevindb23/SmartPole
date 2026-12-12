@@ -44,6 +44,6 @@ Menu key (or long-press on a touch screen) opens server settings and Unpair. On 
 - Redirects are never followed; media URLs are always built from the configured server address, so a manifest
   with a different host name (for example `localhost` behind `APP_URL`) still downloads.
 
-## Default server
+## Server address
 
-The app ships with a built-in server address (`DEFAULT_SERVER_URL`, default `http://126.209.31.171`), so a fresh install goes straight to the pairing code with no setup. Change it at build time with `./gradlew assembleRelease -PserverUrl=https://your-host`. For development, press the Menu key (or long-press the screen) to open the hidden server settings and enter another address.
+The player has no server setting. The address is fixed at build time (`DEFAULT_SERVER_URL`, default `http://126.209.31.171`), so a fresh install goes straight to the pairing code. To build for another host: `./gradlew assembleRelease -PserverUrl=https://your-host`.
