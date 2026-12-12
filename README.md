@@ -936,7 +936,7 @@ php artisan signage:update --force        # skip the branch and clean working tr
 php artisan signage:update --no-backup    # skip the database backup
 ```
 
-The steps: preflight, database backup into `storage/app/backups` (SQLite file copy, `mysqldump` or `pg_dump`, the last 5 are kept), `php artisan down` with a secret bypass, `git fetch --tags` and `git checkout TAG` (a release zip download is used when the folder is not a git checkout), `composer install --no-dev --optimize-autoloader`, `php artisan migrate --force`, cache refresh, `php artisan up`. If any step fails the previous version is checked out again, the database backup is restored, the site is brought back up and the error is shown. Progress goes to `storage/app/update/status.json` and `update.log`.
+The steps: preflight, database backup into `storage/app/backups` (SQLite file copy, `mysqldump` or `pg_dump`, the last 5 are kept), `php artisan down` with a secret bypass, `git fetch --tags` and `git checkout TAG` (a release zip download is used when the folder is not a git checkout), `composer install --no-dev --optimize-autoloader`, `php artisan migrate --force`, `php artisan optimize:clear`, then the caches are rebuilt in order with `php artisan config:cache`, `route:cache` and `view:cache`, and finally `php artisan up`. A failing cache step counts as a failed step and rolls the update back. If any step fails the previous version is checked out again, the database backup is restored, the site is brought back up and the error is shown. Progress goes to `storage/app/update/status.json` and `update.log`.
 
 ### Permissions and limits
 

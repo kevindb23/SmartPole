@@ -18,6 +18,9 @@ git checkout vX.Y.Z
 composer install --no-dev -o
 php artisan migrate --force
 php artisan optimize:clear
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
 ```
 
 Back up first: copy the SQLite file, or run `mysqldump` or `pg_dump`.

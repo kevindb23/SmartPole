@@ -270,7 +270,7 @@ class SystemUpdateTest extends FeatureTestCase
         $u = new Updater($shell);
         $this->assertTrue($u->run('v1.3.0', false, false, 's3'));
         $this->assertSame('done', $u->status()['state']);
-        $order = ['down --secret=s3', 'git fetch --tags', 'git checkout --force v1.3.0', 'install --no-dev', 'migrate --force', 'optimize:clear', 'artisan up'];
+        $order = ['down --secret=s3', 'git fetch --tags', 'git checkout --force v1.3.0', 'install --no-dev', 'migrate --force', 'optimize:clear', 'config:cache', 'route:cache', 'view:cache', 'artisan up'];
         $pos = -1;
         foreach ($order as $needle) {
             $i = collect($shell->calls)->search(fn ($c) => str_contains($c, $needle));
@@ -278,6 +278,33 @@ class SystemUpdateTest extends FeatureTestCase
             $this->assertGreaterThan($pos, $i, $needle.' ran out of order');
             $pos = $i;
         }
+    }
+
+    public function test_a_failing_cache_rebuild_rolls_back_before_coming_up_normally(): void
+    {
+        $shell = $this->fakeShell([
+            'rev-parse --show-toplevel' => ['code' => 0, 'out' => '/srv/signage'],
+            'rev-parse --abbrev-ref' => ['code' => 0, 'out' => 'main'],
+            'rev-parse HEAD' => ['code' => 0, 'out' => 'abc123'],
+            'route:cache' => ['code' => 1, 'out' => 'Unable to prepare route'],
+        ]);
+        $u = new Updater($shell);
+        $this->assertFalse($u->run('v1.3.0', false, false, 's4'));
+        $this->assertSame('rolled_back', $u->status()['state']);
+        $this->assertStringContainsString('route:cache failed', $u->status()['error']);
+        $calls = $shell->calls;
+        $idx = fn (string $n) => collect($calls)->search(fn ($c) => str_contains($c, $n));
+        $this->assertNotFalse($idx('config:cache'));
+        $this->assertFalse($idx('view:cache'), 'view:cache must not run after route:cache failed');
+        $this->assertNotFalse($idx('git checkout --force main'), 'previous version restored');
+        $this->assertGreaterThan($idx('route:cache'), $idx('git checkout --force main'));
+    }
+
+    public function test_manual_commands_include_the_cache_rebuild(): void
+    {
+        $cmds = (new Updater(new Shell))->manualCommands('v1.3.0');
+        $i = array_search('php artisan optimize:clear', $cmds, true);
+        $this->assertSame(['php artisan config:cache', 'php artisan route:cache', 'php artisan view:cache'], array_slice($cmds, $i + 1, 3));
     }
 
     public function test_sqlite_backup_is_created_and_only_five_are_kept(): void

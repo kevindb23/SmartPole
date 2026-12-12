@@ -78,7 +78,7 @@ class AssetGuardTest extends FeatureTestCase
     {
         $css = file_get_contents(public_path('css/app.css'));
         $this->assertMatchesRegularExpression('/\.nav ul[^{]*\{[^}]*list-style:\s*none/', $css);
-        $this->assertMatchesRegularExpression('/\.nav-icon\s*\{[^}]*flex:\s*none[^}]*width:\s*22px[^}]*height:\s*22px/', $css);
+        $this->assertMatchesRegularExpression('/\.nav-icon\s*\{[^}]*flex:\s*none[^}]*width:\s*20px[^}]*height:\s*20px/', $css);
         $this->assertMatchesRegularExpression('/\.nav-who\s*\{[^}]*flex-direction:\s*column/', $css);
         $this->assertMatchesRegularExpression('/\.main\s*\{[^}]*min-width:\s*0/', $css);
         $this->assertStringContainsString('body { overflow-x: hidden; }', $css);

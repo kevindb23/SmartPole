@@ -133,6 +133,9 @@ class Updater
             'composer install --no-dev -o',
             'php artisan migrate --force',
             'php artisan optimize:clear',
+            'php artisan config:cache',
+            'php artisan route:cache',
+            'php artisan view:cache',
         ];
     }
 
@@ -223,7 +226,6 @@ class Updater
                 $prevRef = $b['out'];
             }
         }
-        $hadConfigCache = is_file(base_path('bootstrap/cache/config.php'));
 
         $backupFile = null;
         if ($backup) {
@@ -259,9 +261,10 @@ class Updater
 
             $this->setStatus(['step' => 'Refreshing caches']);
             $this->must($this->artisan(['optimize:clear']), 'optimize:clear');
-            if ($hadConfigCache) {
-                $this->artisan(['optimize']);
-            }
+            // Rebuild in a fixed order before the app comes back up. A failure here rolls the update back.
+            $this->must($this->artisan(['config:cache']), 'config:cache');
+            $this->must($this->artisan(['route:cache']), 'route:cache');
+            $this->must($this->artisan(['view:cache']), 'view:cache');
 
             $this->setStatus(['step' => 'Maintenance mode off']);
             $this->artisan(['up']);
