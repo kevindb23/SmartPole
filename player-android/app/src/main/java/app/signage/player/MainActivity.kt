@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private lateinit var menuOverlay: Button
     private lateinit var menuError: TextView
     private lateinit var pairChange: Button
+    private lateinit var account: AccountPanel
 
     private val handler = Handler(Looper.getMainLooper())
     private val scope: CoroutineScope = MainScope()
@@ -68,6 +69,7 @@ class MainActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() {
             playback.tick()
+            account.tick()
             handler.postDelayed(this, 500)
         }
     }
@@ -91,6 +93,8 @@ class MainActivity : Activity() {
         root.addView(zones, FrameLayout.LayoutParams(-1, -1))
         root.addView(idle, FrameLayout.LayoutParams(-1, -1))
         root.addView(buildPairing(), FrameLayout.LayoutParams(-1, -1))
+        account = AccountPanel(this, engine, scope) { render() }
+        root.addView(account.view, FrameLayout.LayoutParams(-1, -1))
         root.addView(buildMenu(), FrameLayout.LayoutParams(-1, -1))
         root.setOnLongClickListener { openMenu(); true }
         setContentView(root)
@@ -128,12 +132,14 @@ class MainActivity : Activity() {
             setPadding(dp(32), dp(24), dp(32), dp(24))
         }
         pairing.addView(text("Pair this screen", 24f, Color.parseColor("#9CA3AF")).apply { gravity = Gravity.CENTER })
-        codeText = text("------", 96f, Color.WHITE, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(12), 0, dp(12)); gravity = Gravity.CENTER }
+        codeText = text("------", 72f, Color.WHITE, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(12), 0, dp(12)); gravity = Gravity.CENTER }
         pairing.addView(codeText, LinearLayout.LayoutParams(-1, -2))
         pairing.addView(text("In the web dashboard open Devices, press Activate device and enter this code.", 20f, Color.WHITE).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
         pairStatus = text("", 16f, Color.parseColor("#9CA3AF")).apply { setPadding(0, dp(16), 0, dp(16)); gravity = Gravity.CENTER }
         pairing.addView(pairStatus)
         pairChange = flatButton("Change server").apply { setOnClickListener { openMenu() } }
+        val acct = flatButton("Sign in or create account").apply { setOnClickListener { account.open() } }
+        pairing.addView(acct, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
         pairing.addView(pairChange, LinearLayout.LayoutParams(-2, -2))
         return pairing
     }
@@ -215,7 +221,8 @@ class MainActivity : Activity() {
         if (ui.mode != Mode.SETUP && menuOpen && menuAuto) { menuOpen = false; menuAuto = false }
         if (ui.mode == Mode.SETUP && !menuOpen) { menuAuto = true; openMenu(); return }
         menu.visibility = if (menuOpen) View.VISIBLE else View.GONE
-        pairing.visibility = if (ui.mode == Mode.PAIRING && !menuOpen) View.VISIBLE else View.GONE
+        pairing.visibility = if (ui.mode == Mode.PAIRING && !menuOpen && !account.isOpen) View.VISIBLE else View.GONE
+        if (ui.mode != Mode.PAIRING && account.isOpen) account.close()
         zones.visibility = if (ui.mode == Mode.PLAYER) View.VISIBLE else View.GONE
         val m = engine.manifest.value
         val showIdle = ui.mode == Mode.PLAYER && (m == null || !m.isPlay)
@@ -288,7 +295,7 @@ class MainActivity : Activity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         when (keyCode) {
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { if (menuOpen) closeMenu() else openMenu(); return true }
-            KeyEvent.KEYCODE_BACK -> { if (menuOpen && lastUi.mode != Mode.SETUP) closeMenu(); return true }   // kiosk: never leave the app
+            KeyEvent.KEYCODE_BACK -> { if (account.isOpen) { account.close(); return true }; if (menuOpen && lastUi.mode != Mode.SETUP) closeMenu(); return true }   // kiosk: never leave the app
         }
         return super.onKeyDown(keyCode, event)
     }

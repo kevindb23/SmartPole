@@ -5,7 +5,7 @@ import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-class ApiException(val code: Int, message: String, val retryAfter: Int = 0) : Exception(message)
+class ApiException(val code: Int, message: String, val retryAfter: Int = 0, val body: JSONObject? = null) : Exception(message)
 
 /** Plain HttpURLConnection client for /api/device. Redirects are never followed (token must not leave the host). */
 class Api(private val store: Store) {
@@ -78,10 +78,9 @@ class Api(private val store: Store) {
         val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
         if (code in 300..399) throw ApiException(code, "redirect not followed (use the exact server URL, https if the server forces it)")
         if (code >= 400) {
-            val msg = try {
-                JSONObject(text).let { it.optString("message", "").ifEmpty { it.optString("error", "http $code") } }
-            } catch (e: Exception) { "http $code" }
-            throw ApiException(code, msg, c.getHeaderField("Retry-After")?.toIntOrNull() ?: 0)
+            val parsed = try { JSONObject(text) } catch (e: Exception) { null }
+            val msg = parsed?.let { it.optString("message", "").ifEmpty { it.optString("error", "http $code") } } ?: "http $code"
+            throw ApiException(code, msg, c.getHeaderField("Retry-After")?.toIntOrNull() ?: 0, parsed)
         }
         return if (text.isBlank()) JSONObject() else JSONObject(text)
     }

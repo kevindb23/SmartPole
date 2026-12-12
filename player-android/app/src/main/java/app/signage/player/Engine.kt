@@ -21,6 +21,8 @@ import kotlin.random.Random
 
 enum class Mode { SETUP, PAIRING, PLAYER }
 
+class AccountResult(val ok: Boolean, val json: JSONObject?, val code: Int, val message: String, val error: String?, val retryAfter: Int)
+
 data class Ui(val mode: Mode, val duid: String? = null, val deviceName: String? = null, val message: String? = null)
 
 /**
@@ -74,6 +76,33 @@ class Engine(private val app: Application) {
             syncJob?.cancelAndJoin()
             if (url != store.baseUrl) { wipeAll(); store.baseUrl = url }
             wake.trySend(Unit)
+        }
+    }
+
+    fun pollNow() { wake.trySend(Unit) }
+
+    /** In-app account calls (account endpoints under /api/device). The password is sent once and never stored. */
+    suspend fun account(path: String, body: JSONObject): AccountResult = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        try {
+            if (store.token == null) register()
+            AccountResult(true, api.json("POST", "/account/$path", body), 0, "", null, 0)
+        } catch (e: ApiException) {
+            val err = e.body
+            val fieldMsg = err?.optJSONObject("errors")?.let { o -> o.keys().asSequence().firstNotNullOfOrNull { k -> o.optJSONArray(k)?.optString(0) } }
+            val code = err?.optString("error")?.ifEmpty { null }
+            val friendly = when (code) {
+                "invalid_code" -> "That code is not correct."
+                "code_expired" -> "That code has expired. Press Resend code."
+                "too_many_attempts" -> if (e.code == 423) "Too many wrong codes. Press Resend code for a new one." else "Too many attempts. Wait a few minutes and try again."
+                "too_many_requests" -> "Please wait before asking again."
+                "email_not_verified" -> "Your email is not confirmed yet."
+                else -> null
+            }
+            AccountResult(false, err, e.code, fieldMsg ?: friendly ?: e.message ?: "Request failed", code, e.retryAfter)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AccountResult(false, null, 0, "Cannot reach the server", null, 0)
         }
     }
 
