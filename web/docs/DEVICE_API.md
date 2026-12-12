@@ -83,6 +83,48 @@ Task `action`: `play` (start broadcast), `update` (manifest changed: re-fetch an
 JSON `{"status":"successful"|"failed","result":"optional text, max 2000"}` or `multipart/form-data` with the same fields plus `file` (screenshot PNG/JPEG or text log, max 10 MB; only for `screenshot` and `log` commands). `{"ok":true}`.
 Command `type`: `screenshot, log, reset_broadcast (drop applied broadcast and re-sync), restart, refresh (re-fetch manifest now), clear_cache`. Execute and ack once.
 
+## Account sign-up and sign-in from the player
+
+These endpoints let a person create an account and sign the TV in without using the dashboard. They use the normal device `Authorization: Bearer <device token>` header, and the device may still be unactivated. The app **stores no password and no user token**: a successful login simply activates this device, and from then on only the device token is used. A **401 always means the device token is invalid** (re-register the device); a **422 is a user error** to show on screen. Send these requests over HTTPS only, never log or persist the password, and clear it from memory after the call.
+
+Accounts created here are normal self-registered owners (the first account ever on an empty server becomes the administrator and needs no verification). Verification rules are the same as on the web: code of 6 digits, valid 15 minutes, 5 wrong attempts invalidate it, the email also contains a link valid for 60 minutes.
+
+### POST /api/device/account/register
+Request: `{"name":"Ann","email":"ann@example.com","password":"...","password_confirmation":"..."}`  
+`201` `{"email":"ann@example.com","verification_required":true,"code_ttl_seconds":900,"resend_after_seconds":60}`  
+`422` Laravel validation shape `{"message","errors":{"email":["The email has already been taken."]}}` (email unique ignoring case, password at least 8 characters). No token is returned and the device is **not** activated or attached.
+
+### POST /api/device/account/verify
+Request: `{"email":"ann@example.com","code":"123456"}`
+
+| Status | Body |
+|---|---|
+| 200 | `{"verified":true}` |
+| 422 | `{"error":"invalid_code","attempts_left":4}` (an unknown email, nothing pending or a malformed code answers `attempts_left: 0`) |
+| 410 | `{"error":"code_expired"}` |
+| 423 | `{"error":"too_many_attempts"}` (the code is invalidated; call resend) |
+
+### POST /api/device/account/resend
+Request: `{"email":"ann@example.com"}`  
+`200` `{"resend_after_seconds":60}`, identical whether or not the email exists or is already verified (a mail is sent only when the account exists and is unverified).  
+`429` `{"error":"too_many_requests"}` with a `Retry-After` header: at most one per 60 seconds and 5 per hour per email address, plus per device and IP limits. A new code replaces the previous one.
+
+### POST /api/device/account/login
+Request: `{"email":"ann@example.com","password":"...","device_name":"Lobby TV"}`
+
+Checks the credentials and, if they are right and the email is verified, activates **this device** in the user's account exactly like "Activate device" in the dashboard: the account is the user's account (team members and admin-created users claim into their owner's or the administrator's account), the user needs the `devices.manage` permission, the account's device limit applies, and the pairing code expiry is cleared.
+
+| Status | Body |
+|---|---|
+| 200 | `{"activated":true,"name":"Lobby TV"}` |
+| 403 | `{"error":"email_not_verified"}` (only after the password was correct) |
+| 409 | `{"error":"already_activated"}` (this device is already activated) |
+| 422 | `{"message":"These credentials do not match our records.","errors":{"email":["These credentials do not match our records."]}}` for wrong password, unknown email, suspended user and missing permission alike |
+| 422 | `{"message":"Device limit reached for this account.","errors":{"device":["Device limit reached for this account."]}}` |
+| 429 | `{"error":"too_many_attempts"}` with `Retry-After`: 5 failures per 15 minutes per email and IP, and about 10 requests per minute per device and IP |
+
+Typical flow: register, then verify with the emailed code (or open the link on any device), then login. The 6 digit pairing code in the dashboard keeps working as an alternative.
+
 ## Errors
 
 | Status | Meaning |

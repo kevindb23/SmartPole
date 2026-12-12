@@ -27,6 +27,15 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(10)->by('u:'.($r->user()?->id ?? $r->ip())),
             Limit::perMinute(30)->by('ip:'.$r->ip()),
         ]);
+        // Player account sign-up and sign-in (device token authenticated, so keyed by device and IP).
+        $acct = fn (Request $r, int $perMinute) => [
+            Limit::perMinute($perMinute)->by('dev:'.($r->attributes->get('device')?->id ?? 'x').'|'.$r->ip()),
+            Limit::perMinute($perMinute * 3)->by('ip:'.$r->ip()),
+        ];
+        RateLimiter::for('device-account-register', fn (Request $r) => $acct($r, 5));
+        RateLimiter::for('device-account-verify', fn (Request $r) => $acct($r, 10));
+        RateLimiter::for('device-account-resend', fn (Request $r) => $acct($r, 5));
+        RateLimiter::for('device-account-login', fn (Request $r) => $acct($r, 10));
         RateLimiter::for('device-register', fn (Request $r) => Limit::perMinute(10)->by($r->ip()));
 
         RateLimiter::for('device-api', function (Request $r) {
