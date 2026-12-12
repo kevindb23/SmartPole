@@ -26,6 +26,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.WindowCompat
@@ -47,7 +48,7 @@ class MainActivity : Activity() {
     private lateinit var zones: ZonesLayout
     private lateinit var playback: Playback
     private lateinit var idle: TextView
-    private lateinit var pairing: LinearLayout
+    private lateinit var pairing: FrameLayout
     private lateinit var codeText: TextView
     private lateinit var pairStatus: TextView
     private lateinit var menu: LinearLayout
@@ -123,18 +124,35 @@ class MainActivity : Activity() {
     }
 
     private fun buildPairing(): View {
-        pairing = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK); visibility = View.GONE
-            setPadding(dp(32), dp(24), dp(32), dp(24))
+        pairing = FrameLayout(this).apply { setBackgroundColor(Color.parseColor("#090E1A")); visibility = View.GONE }
+        pairing.addView(ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageResource(R.drawable.pair_bg)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, FrameLayout.LayoutParams(-1, -1))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(24), dp(16), dp(24), dp(16)) }
+        pairing.addView(col, FrameLayout.LayoutParams(-1, -1))
+        // header: logo + name
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(ImageView(this).apply { setImageResource(R.drawable.pair_logo) }, LinearLayout.LayoutParams(dp(72), dp(72)))
+        head.addView(text("1WAN Signage", 24f, Color.WHITE, true).apply { setPadding(dp(14), 0, 0, 0) })
+        col.addView(head, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(18) })
+        // flat solid card holding the code
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#E6050A14"))
+            setPadding(dp(40), dp(18), dp(40), dp(18))
         }
-        pairing.addView(text("Pair this screen", 24f, Color.parseColor("#9CA3AF")).apply { gravity = Gravity.CENTER })
-        codeText = text("------", 72f, Color.WHITE, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(12), 0, dp(12)); gravity = Gravity.CENTER }
-        pairing.addView(codeText, LinearLayout.LayoutParams(-1, -2))
-        pairing.addView(text("In the web dashboard open Devices, press Activate device and enter this code.", 20f, Color.WHITE).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
-        pairStatus = text("", 16f, Color.parseColor("#9CA3AF")).apply { setPadding(0, dp(16), 0, dp(16)); gravity = Gravity.CENTER }
-        pairing.addView(pairStatus)
+        card.addView(text("Pair this screen", 18f, Color.parseColor("#7DD3FC")).apply { gravity = Gravity.CENTER; letterSpacing = 0.08f; isAllCaps = true })
+        codeText = text("------", 76f, Color.WHITE, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(6), 0, dp(6)); gravity = Gravity.CENTER; letterSpacing = 0.06f }
+        card.addView(codeText, LinearLayout.LayoutParams(-2, -2))
+        card.addView(View(this).apply { setBackgroundColor(Color.parseColor("#14B8A6")) }, LinearLayout.LayoutParams(dp(72), dp(3)).apply { topMargin = dp(4); bottomMargin = dp(12) })
+        card.addView(text("In the web dashboard open Devices,\npress Activate device and enter this code.", 16f, Color.WHITE).apply { gravity = Gravity.CENTER; maxLines = 3 })
+        col.addView(card, LinearLayout.LayoutParams(-2, -2))
+        pairStatus = text("", 14f, Color.parseColor("#CBD5E1")).apply { setPadding(0, dp(14), 0, dp(12)); gravity = Gravity.CENTER }
+        col.addView(pairStatus)
         val acct = flatButton("Sign in or create account").apply { setOnClickListener { account.open() } }
-        pairing.addView(acct, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(12) })
+        col.addView(acct, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
         return pairing
     }
 
