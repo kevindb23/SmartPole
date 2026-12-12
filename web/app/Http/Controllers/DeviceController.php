@@ -80,26 +80,8 @@ class DeviceController extends Controller
         }
         $data = $v->validated();
 
-        $result = DB::transaction(function () use ($data, $account, $user) {
-            $device = Device::whereNull('account_id')->whereNull('activated_at')
-                ->where('duid', $data['duid'])->where('duid_expires_at', '>', now())->lockForUpdate()->first();
-            if (! $device) {
-                return 'notfound';
-            }
-            $count = Device::where('account_id', $account)->whereNotNull('activated_at')->count();
-            if ($count >= (int) $user->account()->device_limit) {
-                return 'limit';
-            }
-            $device->forceFill([
-                'account_id' => $account,
-                'name' => $data['name'],
-                'activated_at' => now(),
-                'duid_expires_at' => null,
-                'settings' => Device::DEFAULT_SETTINGS,
-            ])->save();
-
-            return $device;
-        });
+        [$status, $device] = app(\App\Services\DeviceActivation::class)->activate($user, $data['duid'], $data['name']);
+        $result = $status === 'activated' ? $device : $status;
 
         if ($result === 'notfound') {
             return $generic();

@@ -42,7 +42,12 @@ class UserFactory extends Factory
     /** A virtual (sub) user of the given owner with the given permission keys. */
     public function virtualOf(User $owner, array $permissions = []): static
     {
-        return $this->state(fn () => ['parent_id' => $owner->id, 'permissions' => $permissions]);
+        return $this->state(fn () => ['parent_id' => $owner->id, 'permissions' => $permissions, 'role' => 'member', 'source' => 'team']);
+    }
+
+    public function admin(): static
+    {
+        return $this->state(fn () => ['role' => 'admin', 'source' => 'admin']);
     }
 
     /**

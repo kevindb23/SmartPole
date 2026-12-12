@@ -78,7 +78,8 @@ class ProfileController extends Controller
             'permissions.*' => ['string', Rule::in(array_keys(User::PERMISSIONS))],
         ]);
 
-        User::create([
+        // Team members are added by the account owner, who vouches for them: no email verification needed.
+        $member = new User([
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => $data['password'],
@@ -87,6 +88,7 @@ class ProfileController extends Controller
             'timezone' => $owner->timezone,
             'company' => $owner->company,
         ]);
+        $member->forceFill(['role' => User::ROLE_MEMBER, 'source' => User::SOURCE_TEAM, 'email_verified_at' => now()])->save();
 
         return redirect()->route('profile', ['tab' => 'users'])->with('status', 'User added.');
     }

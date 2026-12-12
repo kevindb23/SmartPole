@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\AccountRegistration;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
@@ -36,7 +37,21 @@ class AuthController extends Controller
         }
 
         RateLimiter::clear($key);
+
+        $user = $request->user();
+        if ($user->isDisabled()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            throw ValidationException::withMessages(['email' => 'We could not sign you in. Contact your administrator.']);
+        }
+
         $request->session()->regenerate();
+        $user->forceFill(['last_login_at' => now()])->save();
+
+        if (! $user->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice');
+        }
 
         return redirect()->intended(route('dashboard'));
     }
@@ -48,26 +63,26 @@ class AuthController extends Controller
 
     public function register(Request $request)
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'company' => ['nullable', 'string', 'max:120'],
-            'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed'],
-        ]);
-
-        // parent_id stays null: this is an owner account. Quota and limits come from column defaults.
-        $user = User::create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'company' => $data['company'] ?? null,
-            'password' => $data['password'],
-            'timezone' => 'UTC',
-        ]);
+        $registration = app(AccountRegistration::class);
+        $registration->normalize($request);
+        $data = $request->validate($registration->rules());
+        $user = $registration->create($data);
 
         Auth::login($user);
         $request->session()->regenerate();
+        $user->forceFill(['last_login_at' => now()])->save();
 
-        return redirect()->route('dashboard')->with('status', 'Welcome, '.$user->name.'.');
+        if ($user->hasVerifiedEmail()) {
+            return redirect()->route('dashboard')->with('status', 'Welcome, '.$user->name.'. You are the administrator of this installation.');
+        }
+
+        $sent = $user->sendEmailVerificationNotification();
+
+        return redirect()->route('verification.notice')->with(
+            $sent ? 'status' : 'error',
+            $sent ? 'We sent a verification email. Enter the code or open the link in it.'
+                : 'We could not send the verification email. Press Resend to try again, or contact the administrator.'
+        );
     }
 
     public function logout(Request $request)

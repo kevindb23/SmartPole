@@ -16,6 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'perm' => \App\Http\Middleware\RequirePermission::class,
             'device' => \App\Http\Middleware\AuthenticateDevice::class,
+            'verified.signage' => \App\Http\Middleware\EnsureEmailIsVerified::class,
+            'active' => \App\Http\Middleware\EnsureAccountIsActive::class,
+            'admin' => \App\Http\Middleware\RequireAdmin::class,
         ]);
         // TRUSTED_PROXIES: comma separated proxy IPs/CIDRs, or "*" when the app is only reachable via the proxy.
         // Without it $request->ip() is the proxy's address and every rate limit is shared by all clients.

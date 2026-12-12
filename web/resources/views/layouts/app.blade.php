@@ -26,6 +26,9 @@
         @endif
         <li><a href="{{ route('player.show') }}" @if(request()->routeIs('player.*')) aria-current="page" @endif>Player app</a></li>
         <li><a href="{{ route('broadcasts.index') }}" @if(request()->routeIs('broadcasts.*')) aria-current="page" @endif>Broadcasts</a></li>
+        @if($me->isAdmin())
+        <li><a href="{{ route('users.index') }}" @if(request()->routeIs('users.*')) aria-current="page" @endif>Users</a></li>
+        @endif
       </ul>
       <ul class="nav-foot">
         <li class="nav-user">{{ $me->name }}</li>

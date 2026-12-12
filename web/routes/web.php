@@ -10,6 +10,8 @@ use App\Http\Controllers\PlayerAppController;
 use App\Http\Controllers\PlaylistController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\TrackController;
+use App\Http\Controllers\UserAdminController;
+use App\Http\Controllers\VerificationController;
 use Illuminate\Support\Facades\Route;
 
 // Public APK download (no sign-in so TV boxes can fetch it)
@@ -22,9 +24,36 @@ Route::middleware('guest')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1')->name('register.store');
 });
 
-Route::middleware('auth')->group(function () {
-    Route::get('/', fn () => redirect()->route('dashboard'));
+// Verification link: works without a session (signed id and hash).
+Route::get('/email/verify/{id}/{hash}', [VerificationController::class, 'link'])->name('verification.verify');
+
+// Signed-in but possibly unverified: only these routes are reachable until the email is verified.
+Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+    Route::get('/email/verify', [VerificationController::class, 'notice'])->name('verification.notice');
+    Route::post('/email/verify', [VerificationController::class, 'submit'])->middleware('throttle:20,1')->name('verification.submit');
+    Route::post('/email/resend', [VerificationController::class, 'resend'])->name('verification.resend');
+});
+
+Route::middleware(['auth', 'active', 'verified.signage'])->group(function () {
+    Route::get('/', fn () => redirect()->route('dashboard'));
+
+    // Users module (platform administrators only)
+    Route::middleware('admin')->prefix('users')->name('users.')->group(function () {
+        Route::get('/', [UserAdminController::class, 'index'])->name('index');
+        Route::get('/create', [UserAdminController::class, 'create'])->name('create');
+        Route::post('/', [UserAdminController::class, 'store'])->name('store');
+        Route::delete('/', [UserAdminController::class, 'destroyMany'])->name('destroy-many');
+        Route::post('/suspend', [UserAdminController::class, 'suspendMany'])->name('suspend-many');
+        Route::get('/{user}/edit', [UserAdminController::class, 'edit'])->name('edit');
+        Route::put('/{user}', [UserAdminController::class, 'update'])->name('update');
+        Route::put('/{user}/limits', [UserAdminController::class, 'limits'])->name('limits');
+        Route::post('/{user}/verify', [UserAdminController::class, 'verify'])->name('verify');
+        Route::post('/{user}/resend', [UserAdminController::class, 'resend'])->name('resend');
+        Route::post('/{user}/suspend', [UserAdminController::class, 'suspend'])->name('suspend');
+        Route::post('/{user}/enable', [UserAdminController::class, 'enable'])->name('enable');
+        Route::delete('/{user}', [UserAdminController::class, 'destroy'])->name('destroy');
+    });
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     // Profile (tabs: general, profile, users). Owner-only: virtual users.

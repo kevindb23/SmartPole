@@ -22,4 +22,24 @@ return [
     'allowed_extensions' => [
         'video' => ['mp4', 'avi'], 'audio' => ['mp3', 'wav'], 'image' => ['jpg', 'jpeg', 'png', 'gif'], 'web' => ['zip'],
     ],
+
+    // Self-registered accounts ("signup") start with these limits. Administrators can change them per account in Users.
+    'signup_device_limit' => (int) env('SIGNAGE_SIGNUP_DEVICE_LIMIT', 3),
+    'signup_quota_bytes' => (int) env('SIGNAGE_SIGNUP_QUOTA_MB', 1024) * 1048576,
+
+    // Permission presets for users an administrator creates in the Users module. 'all' means every key in User::PERMISSIONS.
+    'role_presets' => [
+        'viewer'   => ['label' => 'Viewer',   'permissions' => ['devices.view']],
+        'operator' => ['label' => 'Operator', 'permissions' => ['devices.view', 'devices.manage', 'playlists.manage', 'files.manage']],
+        'manager'  => ['label' => 'Manager',  'permissions' => 'all'],
+    ],
+
+    // Email verification for self-registration.
+    'verification' => [
+        'code_ttl_minutes' => 15,
+        'link_ttl_minutes' => 60,
+        'max_attempts' => 5,
+        'resend_seconds' => 60,
+        'resend_per_hour' => 5,
+    ],
 ];

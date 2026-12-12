@@ -31,6 +31,8 @@ class DatabaseSeeder extends Seeder
             'company' => 'Demo Company',
             'timezone' => 'UTC',
         ]);
+        // Dev only: the demo user is a verified administrator so the Users module can be seen locally.
+        $owner->forceFill(['role' => User::ROLE_ADMIN, 'source' => User::SOURCE_ADMIN, 'email_verified_at' => $owner->email_verified_at ?? now()])->save();
         $acc = $owner->id;
 
         $media = Folder::firstOrCreate(['account_id' => $acc, 'parent_id' => null, 'name' => 'Marketing']);
