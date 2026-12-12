@@ -26,6 +26,8 @@ class SystemUpdateTest extends FeatureTestCase
         $tmp = sys_get_temp_dir().'/signage-test-storage-'.getmypid();
         @mkdir($tmp.'/app', 0775, true);
         $this->app->useStoragePath($tmp);
+        @mkdir($tmp.'/public', 0775, true);
+        $this->app->usePublicPath($tmp.'/public');
         $this->app->forgetInstance(Updater::class);
     }
 
@@ -352,7 +354,7 @@ class SystemUpdateTest extends FeatureTestCase
         $u = app(Updater::class);
         @mkdir($u->dir(), 0775, true);
         file_put_contents($u->dir().'/status.json', json_encode(['state' => 'running', 'step' => 'Migrating', 'secret' => 'topsecret']));
-        $this->actingAs($this->admin())->get('/system-update/status')->assertOk()->assertJsonPath('state.step', 'Migrating')->assertJsonMissing(['secret' => 'topsecret']);
+        $this->actingAs($this->admin())->get('/system-update/status')->assertOk()->assertJsonPath('state', 'running')->assertJsonPath('step', 'Migrating')->assertJsonMissing(['secret' => 'topsecret']);
         @unlink($u->dir().'/status.json');
     }
 }

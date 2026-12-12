@@ -503,3 +503,21 @@ tbody td .badge, tbody td .btn { font-weight: 500; }
 .topbar-toggle, .topbar-link, .account-list a, .account-list button { font-weight: 400; }
 .tabs a, .tabs a[aria-current="page"] { font-weight: 500; }
 .txt-ok, .txt-bad, .txt-warn, .txt-info { font-weight: 400; }
+
+/* ---- System update: progress ---- */
+.update-note { margin: 12px 0 0; }
+.update-tools { margin: 12px 0 0; }
+.upd { margin-top: 4px; }
+.upd-line { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: var(--fs-body); }
+.upd-pct { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); }
+.upd-bar { height: 8px; border: 0; border-radius: 2px; background: #dfe3e4; }
+.upd-bar > span { background: #0b6a5e; transition: width .4s ease; }
+.spinner { flex: none; width: 16px; height: 16px; border: 2px solid #dfe3e4; border-top-color: #0b6a5e; border-radius: 0; animation: upd-spin .8s linear infinite; }
+.upd.done .spinner, .upd.done .spin-text { display: none; }
+.spin-text { display: none; color: var(--muted); }
+@keyframes upd-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { display: none; } .spin-text { display: inline; } .upd-bar > span { transition: none; } }
+.upd-ok { margin: 12px 0 0; color: #0b6a5e; font-weight: 500; display: flex; align-items: center; gap: 12px; }
+.upd-ok[hidden], .upd-fail[hidden], #update-rolled[hidden] { display: none; }
+.upd-fail { margin: 12px 0 0; padding: 10px 12px; background: #a8281e; color: #fff; border: 0; border-radius: 2px; }
+.upd-fail strong { font-weight: 500; }

@@ -16,12 +16,21 @@ class SystemUpdateController extends Controller
         $result = $this->checker->check();
         [$canRun, $why] = $this->updater->webRunnable();
 
+        $status = $this->updater->publicStatus();
+        $active = in_array($status['state'], ['starting', 'running'], true);
+        $finished = $status['finished_at'] ? \Illuminate\Support\Carbon::parse($status['finished_at']) : null;
+        $failed = in_array($status['state'], ['failed', 'rolled_back'], true) && $finished && $finished->gt(now()->subDay());
+        $last = $status['state'] === 'done' && $finished ? $status : null;
+
         return view('system-update.index', [
             'result' => $result,
             'canRun' => $canRun,
             'cannotRunReason' => $why,
-            'state' => $this->updater->status(),
-            'log' => $this->updater->logTail(),
+            'status' => $status,
+            'active' => $active,
+            'failed' => $failed,
+            'last' => $last,
+            'log' => ($active || $failed) ? $this->updater->logTail() : '',
         ]);
     }
 
@@ -41,28 +50,38 @@ class SystemUpdateController extends Controller
             'tag' => ['required', 'string', 'max:64', 'regex:'.Updater::TAG_PATTERN],
         ]);
 
+        $refuse = function (string $message) use ($request) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 422);
+            }
+
+            return redirect()->route('system-update.index')->withErrors(['run' => $message]);
+        };
+
         [$can, $why] = $this->updater->webRunnable();
         if (! $can) {
-            return redirect()->route('system-update.index')->withErrors(['run' => $why.' Use the commands below instead.']);
+            return $refuse($why);
         }
-        if (($this->updater->status()['state'] ?? '') === 'running') {
-            return redirect()->route('system-update.index')->withErrors(['run' => 'An update is already running.']);
+        if (in_array($this->updater->status()['state'] ?? '', ['starting', 'running'], true)) {
+            return $refuse('An update is already running.');
         }
         $checks = $this->updater->preflight();
         if (! $this->updater->preflightOk($checks)) {
-            return redirect()->route('system-update.index')->withErrors(['run' => 'The preflight checks failed, so nothing was started.']);
+            return $refuse('The preflight checks failed, so nothing was started.');
         }
 
-        $secret = $this->updater->startInBackground($data['tag'], true);
+        $this->updater->startInBackground($data['tag'], true);
 
-        return redirect()->route('system-update.index')->with('status', 'The update to '.$data['tag'].' was started.')->with('bypass', $secret);
+        if ($request->expectsJson()) {
+            return response()->json(['started' => true, 'status' => $this->updater->publicStatus()]);
+        }
+
+        return redirect()->route('system-update.index')->with('status', 'The update to '.$data['tag'].' was started.');
     }
 
     public function status(): JsonResponse
     {
-        $s = $this->updater->status();
-        unset($s['secret']);
-
-        return response()->json(['state' => $s, 'log' => $this->updater->logTail()]);
+        // Only state, step, total, percent and message: no secrets and no paths.
+        return response()->json($this->updater->publicStatus() + ['log' => $this->updater->logTail()]);
     }
 }

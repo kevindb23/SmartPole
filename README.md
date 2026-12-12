@@ -926,7 +926,7 @@ SIGNAGE_COMPOSER_BIN=composer                # path to composer, or to composer.
 
 ### Updating
 
-From the page: press **Run update** and tick the confirmation. From a shell:
+From the page: press **Update to vX.Y.Z** and confirm (see "Enabling the Update button" below). From a shell:
 
 ```bash
 cd /var/www/signage/web
@@ -938,6 +938,25 @@ php artisan signage:update --no-backup    # skip the database backup
 ```
 
 The steps: preflight, database backup into `storage/app/backups` (SQLite file copy, `mysqldump` or `pg_dump`, the last 5 are kept), `php artisan down` with a secret bypass, `git fetch --tags` and `git checkout TAG` (a release zip download is used when the folder is not a git checkout), `composer install --no-dev --optimize-autoloader`, `php artisan migrate --force`, `php artisan optimize:clear`, then the caches are rebuilt in order with `php artisan config:cache`, `route:cache` and `view:cache`, and finally `php artisan up`. A failing cache step counts as a failed step and rolls the update back. If any step fails the previous version is checked out again, the database backup is restored, the site is brought back up and the error is shown. Progress goes to `storage/app/update/status.json` and `update.log`.
+
+### Enabling the Update button on a server
+
+The update is always manual: nothing installs unless an administrator presses **Update to vX.Y.Z** and confirms. **Check now** only checks. After the click the page shows a progress bar, a loader and the current step ("Step 6 of 10: Installing dependencies..."), and it keeps working while the app is in maintenance mode. If the page is reloaded during an update it resumes. When the update finishes the page reloads by itself; if it fails the failed step is shown and the app is rolled back.
+
+The button stays visible but disabled, with the reason, when the web user cannot run the update. The check names the first path it cannot write (`app`, `bootstrap/cache`, `config`, `database`, `public`, `resources`, `routes`, `storage`, `vendor`, `composer.json`, `composer.lock`, `VERSION`, and the repository's `.git`). There are two supported ways to enable it:
+
+**(a) Run PHP-FPM (or the site's pool) as the deploy user** that owns the folder. In the pool file (for example `/etc/php/8.3/fpm/pool.d/signage.conf`) set `user = deploy` and `group = www-data`, keep `listen.owner = www-data`, then `sudo systemctl restart php8.3-fpm`.
+
+**(b) Give the web user write access** to the folders the update changes:
+
+```bash
+cd /var/www/signage
+sudo chown -R deploy:www-data .
+sudo chmod -R g+w web/app web/bootstrap/cache web/config web/database web/public web/resources web/routes web/storage web/vendor web/composer.json web/composer.lock web/VERSION .git
+sudo -u www-data git config --global --add safe.directory /var/www/signage
+```
+
+Without either, run `php artisan signage:update` as the deploy user. Progress is written to `storage/app/update/status.json`; a copy with only state, step, percent and message goes to `public/update-status.json` (ignored by git) so the page can still show progress while the app is down.
 
 ### Permissions and limits
 

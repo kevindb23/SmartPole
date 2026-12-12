@@ -46,4 +46,5 @@ laravel-overlay/
 Thumbs.db
 desktop.ini
 .idea/
-.vscode/
+.vscode/
+web/public/update-status.json

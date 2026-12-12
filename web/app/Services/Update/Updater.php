@@ -14,7 +14,90 @@ class Updater
 {
     public const TAG_PATTERN = '/^v?\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?$/';
 
+    /**
+     * The update steps with fixed weights (they add up to 100). The percentage is the weight of the steps already
+     * finished, so the bar only moves when real work was done.
+     *
+     * @var list<array{0:string,1:string,2:int}> key, label, weight
+     */
+    public const STEPS = [
+        ['preflight', 'Checking the server', 5],
+        ['backup', 'Backing up the database', 10],
+        ['down', 'Turning maintenance mode on', 3],
+        ['fetch', 'Fetching the release', 15],
+        ['checkout', 'Switching to the new version', 7],
+        ['composer', 'Installing dependencies', 35],
+        ['migrate', 'Migrating the database', 8],
+        ['caches', 'Rebuilding caches', 8],
+        ['player', 'Fetching the player app', 6],
+        ['up', 'Turning maintenance mode off', 3],
+    ];
+
     public function __construct(private Shell $shell) {}
+
+    /** The status as the page and the JSON endpoint show it: no secrets, no paths. */
+    public function publicStatus(): array
+    {
+        $s = $this->status();
+        $state = $s['state'] ?? 'idle';
+        $total = count(self::STEPS);
+        $index = (int) ($s['step_index'] ?? 0);
+        $percent = $state === 'done' ? 100 : (int) ($s['percent'] ?? 0);
+
+        return [
+            'state' => $state,
+            'step' => $s['step'] ?? '',
+            'step_index' => $index,
+            'total' => $total,
+            'percent' => $percent,
+            'message' => $s['message'] ?? '',
+            'target' => $s['target'] ?? null,
+            'from' => $s['from'] ?? null,
+            'failed_step' => $s['failed_step'] ?? null,
+            'error' => $s['error'] ?? null,
+            'finished_at' => $s['finished_at'] ?? null,
+        ];
+    }
+
+    /** Mark a step as started: the percent is what the earlier steps weigh. */
+    private function begin(string $key): void
+    {
+        $done = 0;
+        foreach (self::STEPS as $i => [$k, $label, $w]) {
+            if ($k === $key) {
+                $this->setStatus([
+                    'step' => $label, 'step_index' => $i + 1, 'percent' => $done,
+                    'message' => 'Step '.($i + 1).' of '.count(self::STEPS).': '.$label.'...',
+                ]);
+                $this->log('== '.$label);
+
+                return;
+            }
+            $done += $w;
+        }
+    }
+
+    /** Paths the update modifies that the web user must be able to write. Returns the first one that is not. */
+    public function firstUnwritablePath(): ?string
+    {
+        $paths = ['app', 'bootstrap/cache', 'config', 'database', 'public', 'resources', 'routes', 'storage', 'storage/app', 'vendor', 'composer.json', 'composer.lock', 'VERSION'];
+        foreach ($paths as $rel) {
+            $full = base_path($rel);
+            if (file_exists($full) && ! is_writable($full)) {
+                return $rel;
+            }
+        }
+        $root = $this->gitRoot();
+        if ($root !== null) {
+            foreach (['.git', '.git/index'] as $rel) {
+                if (file_exists($root.'/'.$rel) && ! is_writable($root.'/'.$rel)) {
+                    return $rel;
+                }
+            }
+        }
+
+        return null;
+    }
 
     public function dir(): string
     {
@@ -103,8 +186,8 @@ class Updater
         if ($this->gitRoot() === null) {
             return [false, 'This installation is not a git checkout.'];
         }
-        if (! is_writable(base_path('app')) || ! is_writable(base_path('vendor')) || ! is_writable(storage_path('app'))) {
-            return [false, 'The web server user cannot write the application folder.'];
+        if (($bad = $this->firstUnwritablePath()) !== null) {
+            return [false, 'The web user cannot write "'.$bad.'", so run php artisan signage:update as the deploy user.'];
         }
         if (! is_dir($this->dir()) && ! @mkdir($this->dir(), 0775, true) && ! is_dir($this->dir())) {
             return [false, 'The update status folder cannot be created.'];
@@ -163,6 +246,18 @@ class Updater
         File::ensureDirectoryExists($this->dir());
         $cur = $this->status();
         file_put_contents($this->dir().'/status.json', json_encode(array_merge($cur, $data, ['updated_at' => now()->toIso8601String()]), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        $this->writePublicCopy();
+    }
+
+    /**
+     * A copy of the public status under public/ for the moments the app itself is down (maintenance mode, composer
+     * install). It holds only state, step, total, percent and message, never secrets or paths. Best effort.
+     */
+    private function writePublicCopy(): void
+    {
+        $p = $this->publicStatus();
+        $copy = ['state' => $p['state'], 'step' => $p['step'], 'step_index' => $p['step_index'], 'total' => $p['total'], 'percent' => $p['percent'], 'message' => $p['message']];
+        @file_put_contents(public_path('update-status.json'), json_encode($copy, JSON_UNESCAPED_SLASHES));
     }
 
     private function log(string $line): void
@@ -178,7 +273,7 @@ class Updater
         File::ensureDirectoryExists($this->dir());
         $secret = bin2hex(random_bytes(8));
         File::put($this->dir().'/update.log', '');
-        $this->setStatus(['state' => 'starting', 'target' => $tag, 'from' => config('signage.version'), 'step' => 'Starting', 'error' => null, 'secret' => $secret, 'started_at' => now()->toIso8601String(), 'finished_at' => null]);
+        $this->setStatus(['state' => 'starting', 'target' => $tag, 'from' => config('signage.version'), 'step' => 'Starting', 'step_index' => 0, 'percent' => 0, 'message' => 'Starting the update...', 'failed_step' => null, 'error' => null, 'secret' => $secret, 'started_at' => now()->toIso8601String(), 'finished_at' => null]);
         $php = (new PhpExecutableFinder)->find(false) ?: 'php';
         $args = ['artisan', 'signage:update', '--to='.$tag, '--secret='.$secret, '--force-web'];
         if (! $backup) {
@@ -201,13 +296,14 @@ class Updater
     {
         $secret ??= bin2hex(random_bytes(8));
         $from = (string) config('signage.version');
-        $this->setStatus(['state' => 'running', 'target' => $tag, 'from' => $from, 'step' => 'Preflight', 'error' => null, 'secret' => $secret, 'started_at' => $this->status()['started_at'] ?? now()->toIso8601String(), 'finished_at' => null]);
+        $this->setStatus(['state' => 'running', 'target' => $tag, 'from' => $from, 'step' => 'Checking the server', 'step_index' => 1, 'percent' => 0, 'message' => 'Step 1 of '.count(self::STEPS).': Checking the server...', 'failed_step' => null, 'error' => null, 'secret' => $secret, 'started_at' => $this->status()['started_at'] ?? now()->toIso8601String(), 'finished_at' => null]);
         $this->log('Update to '.$tag.' started (installed '.$from.')');
 
         if (! $this->isTag($tag)) {
             return $this->fail('"'.$tag.'" is not a release tag.');
         }
 
+        $this->begin('preflight');
         $checks = $this->preflight($force);
         foreach ($checks as $c) {
             $this->log(($c['ok'] ? 'ok    ' : 'FAIL  ').$c['name'].': '.$c['detail']);
@@ -229,7 +325,7 @@ class Updater
 
         $backupFile = null;
         if ($backup) {
-            $this->setStatus(['step' => 'Backing up the database']);
+            $this->begin('backup');
             [$ok, $info] = $this->backupDatabase();
             $this->log($ok ? 'Backup: '.$info : 'Backup failed: '.$info);
             if (! $ok) {
@@ -240,33 +336,35 @@ class Updater
 
         $down = false;
         try {
-            $this->setStatus(['step' => 'Maintenance mode on']);
+            $this->begin('down');
             $this->artisan(['down', '--secret='.$secret, '--retry=60']);
             $down = true;
 
             if ($root) {
-                $this->setStatus(['step' => 'Fetching release']);
+                $this->begin('fetch');
                 $this->must($this->shell->run(['git', 'fetch', '--tags', '--force', 'origin'], $root, 300), 'git fetch');
+                $this->begin('checkout');
                 $this->must($this->shell->run(['git', 'checkout', '--force', $tag], $root, 120), 'git checkout '.$tag);
             } else {
-                $this->setStatus(['step' => 'Downloading release']);
+                $this->begin('fetch');
                 $this->applyZipball($tag);
+                $this->begin('checkout');
             }
 
-            $this->setStatus(['step' => 'Installing dependencies']);
+            $this->begin('composer');
             $this->must($this->shell->run($this->composerCmd(['install', '--no-dev', '--optimize-autoloader', '--no-interaction']), base_path(), 900), 'composer install');
 
-            $this->setStatus(['step' => 'Migrating the database']);
+            $this->begin('migrate');
             $this->must($this->artisan(['migrate', '--force']), 'migrate');
 
-            $this->setStatus(['step' => 'Refreshing caches']);
+            $this->begin('caches');
             $this->must($this->artisan(['optimize:clear']), 'optimize:clear');
             // Rebuild in a fixed order before the app comes back up. A failure here rolls the update back.
             $this->must($this->artisan(['config:cache']), 'config:cache');
             $this->must($this->artisan(['route:cache']), 'route:cache');
             $this->must($this->artisan(['view:cache']), 'view:cache');
 
-            $this->setStatus(['step' => 'Maintenance mode off']);
+            $this->begin('up');
             $this->artisan(['up']);
             $down = false;
         } catch (\Throwable $e) {
@@ -280,6 +378,7 @@ class Updater
         }
 
         // Best effort: fetch the player APK of this release with the new code. A failure only warns.
+        $this->begin('player');
         try {
             $f = $this->artisan(['signage:fetch-player']);
             $this->log($f['code'] === 0 ? 'Player APK: '.$f['out'] : 'Warning: the player APK was not fetched ('.mb_substr($f['out'], 0, 160).')');
@@ -289,7 +388,7 @@ class Updater
 
         $this->pruneBackups();
         $this->log('Update finished. Now running '.$tag);
-        $this->setStatus(['state' => 'done', 'step' => 'Finished', 'finished_at' => now()->toIso8601String()]);
+        $this->setStatus(['state' => 'done', 'step' => 'Finished', 'step_index' => count(self::STEPS), 'percent' => 100, 'message' => 'Updated to '.$tag, 'finished_at' => now()->toIso8601String()]);
 
         return true;
     }
@@ -297,7 +396,7 @@ class Updater
     private function fail(string $message, string $state = 'failed'): bool
     {
         $this->log($message);
-        $this->setStatus(['state' => $state, 'error' => $message, 'step' => 'Stopped', 'finished_at' => now()->toIso8601String()]);
+        $this->setStatus(['state' => $state, 'error' => $message, 'failed_step' => ($this->status()['step'] ?? null) === 'Rolling back' ? ($this->status()['failed_step'] ?? null) : ($this->status()['step'] ?? null), 'step' => 'Stopped', 'message' => $state === 'rolled_back' ? 'The update failed and the app was rolled back.' : 'The update stopped.', 'finished_at' => now()->toIso8601String()]);
 
         return false;
     }
@@ -336,7 +435,7 @@ class Updater
     private function rollback(?string $root, ?string $prevRef, ?string $backupFile): void
     {
         $this->log('Rolling back');
-        $this->setStatus(['step' => 'Rolling back']);
+        $this->setStatus(['failed_step' => $this->status()['step'] ?? null, 'step' => 'Rolling back', 'message' => 'Something failed. Rolling back...']);
         if ($root && $prevRef) {
             $r = $this->shell->run(['git', 'checkout', '--force', $prevRef], $root, 120);
             $this->log('git checkout '.$prevRef.' (exit '.$r['code'].')');

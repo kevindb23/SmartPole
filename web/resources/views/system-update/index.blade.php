@@ -3,8 +3,10 @@
 @section('content')
 @php
   $statusText = match ($result['status']) { 'update_available' => 'Update available', 'up_to_date' => 'Up to date', default => 'Could not check' };
-  $running = in_array($state['state'] ?? 'idle', ['starting', 'running'], true);
-  $showProgress = ($state['state'] ?? 'idle') !== 'idle' || session('bypass');
+  $available = $result['status'] === 'update_available';
+  $tag = $available ? $result['release']['tag'] : ($status['target'] ?? '');
+  $showProgress = $available || $active || $failed;
+  $pct = (int) $status['percent'];
 @endphp
 <div class="page-head">
   <h1>System update</h1>
@@ -18,24 +20,40 @@
     <dt>Status</dt><dd><x-badge :status="$statusText"/>@if($result['status'] === 'error') {{ \Illuminate\Support\Str::limit($result['message'], 90) }}@endif</dd>
   </dl>
 
-  @if($result['status'] === 'update_available')
-    @if($canRun)
-      <form method="POST" action="{{ route('system-update.run') }}" data-confirm="Update to {{ $result['release']['tag'] }} now? The site is unavailable for a few minutes. The database is backed up first.">
+  @if($showProgress)
+  <div id="update-area" data-status-url="{{ route('system-update.status') }}" data-fallback-url="{{ url('update-status.json') }}" data-run-url="{{ route('system-update.run') }}" data-active="{{ $active ? '1' : '0' }}" data-state="{{ $status['state'] }}" data-target="{{ $tag }}">
+    <div id="update-start" @if($active || ! $available) hidden @endif>
+      <form id="update-form" method="POST" action="{{ route('system-update.run') }}" data-confirm="Update to {{ $tag }} now? This will back up the database, update the app and restart it. The site may be unavailable for a minute.">
         @csrf
-        <input type="hidden" name="tag" value="{{ $result['release']['tag'] }}">
-        <button class="btn" type="submit" @disabled($running)><x-icon name="refresh"/>Update to {{ $result['release']['tag'] }}</button>
+        <input type="hidden" name="tag" value="{{ $tag }}">
+        <button class="btn" type="submit" @disabled(! $canRun || ! $available)><x-icon name="refresh"/>Update to {{ $tag }}</button>
       </form>
-    @else
-      <p class="muted">Run <code>php artisan signage:update</code> on the server.</p>
-    @endif
-  @endif
-</section>
+      @if(! $canRun)<p class="muted update-note">{{ $cannotRunReason }}@unless(str_contains((string) $cannotRunReason, 'signage:update')) Run php artisan signage:update on the server instead.@endunless</p>@endif
+    </div>
 
-@if($showProgress)
-<section class="panel" id="update-progress" data-status-url="{{ route('system-update.status') }}" data-secret="{{ session('bypass') }}" data-active="{{ $running || session('bypass') ? '1' : '0' }}">
-  <p><strong id="update-state">{{ ucfirst(str_replace('_', ' ', $state['state'] ?? 'idle')) }}</strong> <span id="update-step" class="muted">{{ $state['step'] ?? '' }}</span></p>
-  @if(!empty($state['error']))<p class="alert error" id="update-error">{{ $state['error'] }}</p>@endif
-  <pre class="log" id="update-log">{{ $log }}</pre>
+    <div id="update-progress" class="upd" @if(! $active) hidden @endif>
+      <div class="upd-line">
+        <span class="spinner" aria-hidden="true"></span><span class="spin-text">Working</span>
+        <span id="update-text">{{ $status['message'] ?: 'Starting the update...' }}</span>
+        <span id="update-pct" class="upd-pct">{{ $pct }}%</span>
+      </div>
+      <div class="bar upd-bar" role="progressbar" aria-label="Update progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $pct }}"><span id="update-fill" style="width: {{ $pct }}%"></span></div>
+    </div>
+
+    <p id="update-ok" class="upd-ok" hidden>Updated to {{ $tag }}. <button type="button" class="btn small" id="update-reload"><x-icon name="refresh"/>Reload page</button></p>
+    <div id="update-fail" class="upd-fail" @if(! $failed) hidden @endif>
+      <strong>The update failed at "<span id="update-failed-step">{{ $status['failed_step'] ?? $status['step'] }}</span>".</strong>
+      <span id="update-error">{{ $status['error'] }}</span>
+      <span id="update-rolled" @if($status['state'] !== 'rolled_back') hidden @endif> The app was rolled back to the previous version.</span>
+    </div>
+
+    <p class="update-tools"><button type="button" class="btn secondary small" id="update-log-toggle"><x-icon name="list"/>Show log</button></p>
+    <pre class="log" id="update-log" @if(! ($active || $failed)) hidden @endif>{{ $log }}</pre>
+  </div>
+  @else
+  <p class="muted update-note">You are on the latest version.@if($last) Last update: v{{ ltrim((string) $last['from'], 'v') }} to {{ $last['target'] }}, finished {{ \Illuminate\Support\Carbon::parse($last['finished_at'])->format('Y-m-d H:i') }}.@endif</p>
+  @endif
+  @if($showProgress && $last)<p class="muted update-note">Last update: v{{ ltrim((string) $last['from'], 'v') }} to {{ $last['target'] }}, finished {{ \Illuminate\Support\Carbon::parse($last['finished_at'])->format('Y-m-d H:i') }}.</p>@endif
 </section>
-@endif
 @endsection
+@push('scripts')<script src="{{ \App\Support\Assets::url('js/system-update.js') }}" defer></script>@endpush
