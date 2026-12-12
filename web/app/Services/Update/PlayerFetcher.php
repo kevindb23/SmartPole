@@ -54,6 +54,28 @@ class PlayerFetcher
         return $r;
     }
 
+    /**
+     * Which release asset is the player: exactly signage-player.apk, then signage-player*.apk, then the first .apk.
+     *
+     * @param  list<array{name:string}>  $assets
+     */
+    public static function pickAsset(array $assets): ?array
+    {
+        $apks = array_values(array_filter($assets, fn ($a) => str_ends_with(strtolower($a['name']), '.apk')));
+        foreach ($apks as $a) {
+            if ($a['name'] === 'signage-player.apk') {
+                return $a;
+            }
+        }
+        foreach ($apks as $a) {
+            if (preg_match('/^signage-player.*\.apk$/i', $a['name'])) {
+                return $a;
+            }
+        }
+
+        return $apks[0] ?? null;
+    }
+
     private function download(): array
     {
         $fail = fn (string $e) => ['ok' => false, 'error' => $e, 'version' => null];
@@ -63,7 +85,7 @@ class PlayerFetcher
             return $fail('Could not reach GitHub: '.mb_substr((string) $latest['message'], 0, 120));
         }
         $assets = collect($latest['release']['assets']);
-        $asset = $assets->firstWhere('name', 'signage-player.apk') ?? $assets->first(fn ($a) => str_ends_with(strtolower($a['name']), '.apk'));
+        $asset = self::pickAsset($assets->all());
         if (! $asset || $asset['url'] === '') {
             return $fail('The latest release has no APK file.');
         }

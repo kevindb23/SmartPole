@@ -958,6 +958,10 @@ sudo -u www-data git config --global --add safe.directory /var/www/signage
 
 Without either, run `php artisan signage:update` as the deploy user. Progress is written to `storage/app/update/status.json`; a copy with only state, step, percent and message goes to `public/update-status.json` (ignored by git) so the page can still show progress while the app is down.
 
+### Releasing
+
+`web/VERSION` must equal the release tag (Android-only releases too), and the APK asset must be named exactly `signage-player.apk`. See [web/docs/RELEASING.md](web/docs/RELEASING.md) for the checklist and `php artisan signage:release-check vX.Y.Z --apk=PATH`.
+
 ### Permissions and limits
 
 - The update needs a shell. The web user (for example `www-data`) must be able to write the application folder (including `vendor/`, `bootstrap/cache/` and the git folder) and run `git` and `composer`. On most servers the application is owned by a deploy user and the web user is read-only. In that case the button explains why it is disabled; run `php artisan signage:update` as the deploy user, or the manual commands, instead.
