@@ -65,6 +65,38 @@ Already done for you: Root Directory `web`, Production Branch `vercel-deploy`, a
 `SIGNAGE_REGISTRATION`, `SESSION_DRIVER`, `CACHE_STORE`, `LOG_CHANNEL`, `LOG_LEVEL`, `QUEUE_CONNECTION`,
 `SESSION_SECURE_COOKIE`, `DB_CONNECTION`. The full list of names is in `web/.env.vercel.example`.
 
+## Alternative: an S3-compatible store from the Vercel Marketplace instead of Cloudflare R2
+
+Installing a storage integration (Storage tab > connect to flasher_lcd) injects standard variables. The app reads them when the
+`R2_*` ones are not set, in this order: key `R2_KEY` then `AWS_ACCESS_KEY_ID`; secret `R2_SECRET` then `AWS_SECRET_ACCESS_KEY`;
+endpoint `R2_ENDPOINT` then `AWS_ENDPOINT_URL_S3` then `AWS_ENDPOINT`; bucket `R2_BUCKET` then `AWS_BUCKET` then `BUCKET_NAME`;
+region `R2_REGION` then `AWS_REGION` (default `auto`). So after connecting you only add `MEDIA_DISK=s3` and redeploy. If the
+integration prefixes the names (for example `STORAGE_AWS_ACCESS_KEY_ID`), add the plain names (or the `R2_*` ones) by hand with the same values.
+`MEDIA_PATH_STYLE` (default `true`) can be set to `false` if the store needs virtual-hosted URLs.
+
+CORS must still be set on the bucket (dashboard if the provider has one, otherwise the AWS CLI). Generic S3 form, saved as `cors.json`:
+
+```json
+{
+  "CORSRules": [
+    {
+      "AllowedOrigins": ["https://flasherlcd.vercel.app", "http://127.0.0.1:8101"],
+      "AllowedMethods": ["PUT", "GET", "HEAD"],
+      "AllowedHeaders": ["Content-Type", "Content-MD5", "x-amz-*"],
+      "ExposeHeaders": ["ETag"],
+      "MaxAgeSeconds": 3600
+    }
+  ]
+}
+```
+
+```powershell
+aws s3api put-bucket-cors --bucket BUCKET_NAME --cors-configuration file://cors.json --endpoint-url https://ENDPOINT_HOST
+```
+
+(Use the store's access key and secret as `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` in your own shell for that one command. If the CLI
+rejects it with a checksum error, add `--checksum-algorithm` options per the provider docs or use the provider's dashboard.)
+
 ## How it works
 
 - `vercel.json`: runtime `vercel-php@0.7.4` (PHP 8.3), `public/` is the static output, everything else goes to `api/index.php`,

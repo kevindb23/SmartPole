@@ -55,16 +55,18 @@ return [
             'report' => false,
         ],
 
-        // Cloudflare R2 (S3 compatible). Select it with MEDIA_DISK=s3 (see config/signage.php).
+        // S3-compatible object storage for media: Cloudflare R2 or a Vercel Marketplace store. Select it with MEDIA_DISK=s3.
+        // Each setting reads the R2_* name first, then the standard names a Marketplace integration injects.
         's3' => [
             'driver' => 's3',
-            'key' => env('R2_KEY'),
-            'secret' => env('R2_SECRET'),
-            'region' => env('R2_REGION', 'auto'),
-            'bucket' => env('R2_BUCKET'),
-            'endpoint' => env('R2_ENDPOINT'),
-            'use_path_style_endpoint' => env('R2_PATH_STYLE', true),
-            // R2 does not accept the SDK's default CRC32 request checksums.
+            'key' => env('R2_KEY', env('AWS_ACCESS_KEY_ID')),
+            'secret' => env('R2_SECRET', env('AWS_SECRET_ACCESS_KEY')),
+            'region' => env('R2_REGION', env('AWS_REGION', 'auto')),
+            'bucket' => env('R2_BUCKET', env('AWS_BUCKET', env('BUCKET_NAME'))),
+            'endpoint' => env('R2_ENDPOINT', env('AWS_ENDPOINT_URL_S3', env('AWS_ENDPOINT'))),
+            // Path style works for R2 and most S3-compatible stores; set MEDIA_PATH_STYLE=false if the store needs virtual-hosted URLs.
+            'use_path_style_endpoint' => filter_var(env('MEDIA_PATH_STYLE', env('R2_PATH_STYLE', true)), FILTER_VALIDATE_BOOLEAN),
+            // The SDK's default CRC32 request checksums are rejected by R2 and some other stores.
             'request_checksum_calculation' => 'when_required',
             'response_checksum_validation' => 'when_required',
             'throw' => true,
