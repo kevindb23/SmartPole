@@ -10,7 +10,7 @@
 @endphp
 <div class="crumbs"><a href="{{ route('devices.index') }}">Devices</a> / {{ $device->name }}</div>
 <div class="page-head"><h1>{{ $device->name }}</h1>
-  <div>@include('partials.badge', ['state' => $device->isOnline() ? 'online' : 'offline'])</div></div>
+  <div><x-badge :status="$device->isOnline() ? 'online' : 'offline'"/></div></div>
 @include('partials.tabs', ['tabs' => $tabs, 'current' => $tab])
 
 @if($tab === 'device')
@@ -37,7 +37,7 @@
   <div class="table-wrap"><table>
     <thead><tr><th>Time</th><th>Broadcast</th><th>Action</th><th>Status</th><th>Message</th></tr></thead>
     <tbody>@foreach($tasks as $t)
-      <tr><td class="nowrap">{{ $fdt($t->created_at) }}</td><td>{{ $t->broadcast_name ?: ($t->broadcast->name ?? '') }}</td><td>{{ ucfirst($t->action) }}</td><td>@include('partials.badge', ['state' => $t->status])</td><td>{{ $t->message }}</td></tr>
+      <tr><td class="nowrap">{{ $fdt($t->created_at) }}</td><td>{{ $t->broadcast_name ?: ($t->broadcast->name ?? '') }}</td><td>{{ ucfirst($t->action) }}</td><td><x-badge :status="$t->status"/></td><td>{{ $t->message }}</td></tr>
     @endforeach</tbody></table></div>@endif
 </section>
 <section class="panel flush">
@@ -46,7 +46,7 @@
   <div class="table-wrap"><table>
     <thead><tr><th>Time</th><th>Command</th><th>Status</th><th>Result</th><th></th></tr></thead>
     <tbody>@foreach($commands as $c)
-      <tr><td class="nowrap">{{ $fdt($c->created_at) }}</td><td>{{ $commandTypes[$c->type] ?? $c->type }}</td><td>@include('partials.badge', ['state' => $c->status])</td><td>{{ \Illuminate\Support\Str::limit($c->result, 120) }}</td>
+      <tr><td class="nowrap">{{ $fdt($c->created_at) }}</td><td>{{ $commandTypes[$c->type] ?? $c->type }}</td><td><x-badge :status="$c->status"/></td><td>{{ \Illuminate\Support\Str::limit($c->result, 120) }}</td>
         <td class="actions-col">@if(in_array($c->type, ['screenshot','log']) && $c->status === 'successful')<a class="btn secondary small" href="{{ route('devices.commands.file', [$device, $c]) }}"><x-icon name="download"/>Download</a>@endif</td></tr>
     @endforeach</tbody></table></div>@endif
 </section>

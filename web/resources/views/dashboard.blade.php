@@ -25,11 +25,11 @@
     @foreach($activeBroadcasts as $b)
       <tr>
         <td><a href="{{ route('broadcasts.show', $b) }}">{{ $b->name }}</a></td>
-        <td>@include('partials.badge', ['state' => 'playing'])</td>
+        <td><x-badge :status="'playing'"/></td>
         <td class="num">{{ $b->devices_count }}</td>
         <td class="num">{{ $b->devices_online_count }}
-          @if($b->devices_count === 0) <span class="badge warn">No devices</span>
-          @elseif($b->devices_online_count < $b->devices_count) <span class="badge bad">{{ $b->devices_count - $b->devices_online_count }} offline</span>@endif</td>
+          @if($b->devices_count === 0) <x-badge status="No devices"/>
+          @elseif($b->devices_online_count < $b->devices_count) <x-badge :status="'offline'" :label="($b->devices_count - $b->devices_online_count).' offline'"/>@endif</td>
       </tr>
     @endforeach
     </tbody></table></div>

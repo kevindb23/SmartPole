@@ -60,7 +60,7 @@
     @foreach($virtualUsers as $vu)
       <tr>
         <td>{{ $vu->name }}</td><td>{{ $vu->email }}</td>
-        <td>@forelse(($vu->permissions ?? []) as $pk)<span class="badge info">{{ $permissions[$pk] ?? $pk }}</span> @empty <span class="muted">View only</span>@endforelse</td>
+        <td>@forelse(($vu->permissions ?? []) as $pk){{ $permissions[$pk] ?? $pk }}@if(!$loop->last), @endif @empty <span class="muted">View only</span>@endforelse</td>
         <td class="actions-col">
           <button type="button" class="btn secondary small" data-open="dlg-user-{{ $vu->id }}"><x-icon name="pencil"/>Edit</button>
           @include('partials.delete-form', ['action' => route('profile.users.destroy', $vu), 'confirm' => 'Delete user '.$vu->name.'?'])

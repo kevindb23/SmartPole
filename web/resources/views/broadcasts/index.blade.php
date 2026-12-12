@@ -26,7 +26,7 @@
       <tr>
         @if($manage)<td class="check-col"><input type="checkbox" name="ids[]" value="{{ $b->id }}" form="bulk-form" data-row-check aria-label="Select {{ $b->name }}"></td>@endif
         <td><a href="{{ route('broadcasts.show', $b) }}">{{ $b->name }}</a></td>
-        <td>@include('partials.badge', ['state' => $b->status])</td>
+        <td><x-badge :status="$b->status"/></td>
         <td>{{ $layouts[$b->layout]['name'] ?? $b->layout }}</td>
         <td class="num">{{ $b->devices_count }}</td>
         <td class="num">{{ $b->devices_online_count }}</td>

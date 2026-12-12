@@ -50,11 +50,11 @@
         <td class="check-col"><input type="checkbox" name="ids[]" value="{{ $u->id }}" form="bulk-suspend" data-row-check data-name="{{ $u->name }}" aria-label="Select {{ $u->name }}"></td>
         <td class="nowrap"><a href="{{ route('users.edit', $u->id) }}">{{ $u->name }}</a></td>
         <td>{{ $u->email }}</td>
-        <td class="nowrap"><span class="@if($u->typeKey()==='admin') txt-info @elseif($u->typeKey()==='signup') txt-warn @elseif($u->typeKey()==='admin_created') txt-ok @else muted @endif">{{ $u->typeLabel() }}</span></td>
+        <td class="nowrap"><x-badge :status="$u->typeLabel()"/></td>
         <td>{{ ucfirst($u->role) }}</td>
         <td class="nowrap">@if($u->parent){{ $u->parent->name }}@else<span class="muted">Own account</span>@endif</td>
-        <td class="nowrap">@if($u->hasVerifiedEmail())<span class="txt-ok">Verified</span>@else<span class="txt-warn">Not verified</span>@endif</td>
-        <td>@if($u->disabled_at)<span class="txt-bad">Suspended</span>@else<span class="txt-ok">Active</span>@endif</td>
+        <td class="nowrap"><x-badge :status="$u->hasVerifiedEmail() ? 'Verified' : 'Unverified'"/></td>
+        <td><x-badge :status="$u->disabled_at ? 'Suspended' : 'Active'"/></td>
         <td class="num">@if($u->parent_id === null){{ $devices[$u->id] ?? 0 }}@else<span class="muted">-</span>@endif</td>
         <td class="num">@if($u->parent_id === null){{ $fs($storage[$u->id] ?? 0) }}@else<span class="muted">-</span>@endif</td>
         <td class="nowrap">{{ $u->created_at?->format('Y-m-d') }}</td>

@@ -33,7 +33,7 @@
             if (!d || d.id == null) { return; }
             var row = document.querySelector('tr[data-device-id="' + d.id + '"]');
             if (!row) { return; }
-            if ('online' in d) { setCell(row, 'online', d.online ? 'Online' : 'Offline', d.online ? 'ok live' : 'bad dot-off'); }
+            if ('online' in d) { setCell(row, 'online', d.online ? 'Online' : 'Offline', d.online ? 'ok live' : 'bad'); }
             if ('state' in d) { setCell(row, 'state', d.state ? String(d.state).charAt(0).toUpperCase() + String(d.state).slice(1) : ''); }
             if ('now_playing' in d) { setCell(row, 'now_playing', d.now_playing || ''); }
             if ('download_percent' in d) { setCell(row, 'download_percent', d.download_percent == null ? '' : d.download_percent + '%'); }

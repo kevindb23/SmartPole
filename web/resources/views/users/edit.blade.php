@@ -20,8 +20,8 @@
   <dl class="kv" style="margin-bottom:16px">
     <dt>Type</dt><dd>{{ $target->typeLabel() }}</dd>
     <dt>Account</dt><dd>{{ $target->parent ? $target->parent->name.' ('.$target->parent->email.')' : 'Own account' }}</dd>
-    <dt>Email verified</dt><dd>@if($target->hasVerifiedEmail())<span class="txt-ok">Verified {{ $target->email_verified_at->format('Y-m-d H:i') }}</span>@else<span class="txt-warn">Not verified</span>@endif</dd>
-    <dt>Status</dt><dd>@if($target->disabled_at)<span class="txt-bad">Suspended {{ $target->disabled_at->format('Y-m-d H:i') }}</span>@else<span class="txt-ok">Active</span>@endif</dd>
+    <dt>Email verified</dt><dd><x-badge :status="$target->hasVerifiedEmail() ? 'Verified' : 'Unverified'"/>@if($target->hasVerifiedEmail()) {{ $target->email_verified_at->format('Y-m-d H:i') }}@endif</dd>
+    <dt>Status</dt><dd><x-badge :status="$target->disabled_at ? 'Suspended' : 'Active'"/>@if($target->disabled_at) {{ $target->disabled_at->format('Y-m-d H:i') }}@endif</dd>
     <dt>Registered</dt><dd>{{ $target->created_at?->format('Y-m-d H:i') }}</dd>
     <dt>Last sign-in</dt><dd>{{ $target->last_login_at?->format('Y-m-d H:i') ?? 'Never' }}</dd>
     @if($target->parent_id === null)<dt>Usage</dt><dd class="num">{{ $devicesCount }} of {{ $target->device_limit }} devices, {{ $fs($storageBytes) }} of {{ $fs($target->quota_bytes) }}</dd>@endif
@@ -49,7 +49,7 @@
 
 <div>
 @if($target->parent_id === null)
-<section class="panel" style="margin-bottom:24px">
+<section class="panel">
   <h2>Limits</h2>
   <form method="POST" action="{{ route('users.limits', $target->id) }}">
     @csrf @method('PUT')

@@ -12,7 +12,7 @@
   $playing = $broadcast->status === 'playing';
 @endphp
 <div class="crumbs"><a href="{{ route('broadcasts.index') }}">Broadcasts</a> / {{ $broadcast->name }}</div>
-<div class="page-head"><h1>{{ $broadcast->name }} @include('partials.badge', ['state' => $broadcast->status])</h1></div>
+<div class="page-head"><h1>{{ $broadcast->name }} <x-badge :status="$broadcast->status"/></h1></div>
 @include('partials.tabs', ['tabs' => $tabs, 'current' => $tab])
 
 @if($tab === 'status')
@@ -39,8 +39,8 @@
   <div class="table-wrap"><table>
     <thead><tr><th>Name</th><th>Status</th><th>State</th><th>Now playing</th><th class="num">Content version</th></tr></thead>
     <tbody>@foreach($mine as $d)
-      <tr><td><a href="{{ route('devices.show', $d) }}">{{ $d->name }}</a></td><td>@include('partials.badge', ['state' => $d->isOnline() ? 'online' : 'offline'])</td><td>{{ ucfirst((string)$d->state) }}</td><td>{{ $d->now_playing }}</td>
-        <td class="num">{{ $d->applied_version }}@if($playing && (string)$d->applied_version !== (string)$broadcast->version) <span class="badge warn">Pending</span>@endif</td></tr>
+      <tr><td><a href="{{ route('devices.show', $d) }}">{{ $d->name }}</a></td><td><x-badge :status="$d->isOnline() ? 'online' : 'offline'"/></td><td>{{ ucfirst((string)$d->state) }}</td><td>{{ $d->now_playing }}</td>
+        <td class="num">{{ $d->applied_version }}@if($playing && (string)$d->applied_version !== (string)$broadcast->version) <x-badge status="Pending"/>@endif</td></tr>
     @endforeach</tbody></table></div>@endif
 </section>
 
@@ -136,8 +136,8 @@
         <tr>
           <td class="check-col"><input type="checkbox" name="device_ids[]" value="{{ $d->id }}" id="dev-{{ $d->id }}" data-row-check @checked($assigned->contains($d->id)) @disabled($busy || !$manage)></td>
           <td><label for="dev-{{ $d->id }}" style="font-weight:400;margin:0">{{ $d->name }}</label></td>
-          <td>@include('partials.badge', ['state' => $d->isOnline() ? 'online' : 'offline'])</td>
-          <td>@if($busy)<span class="badge warn">In another broadcast</span>@elseif($assigned->contains($d->id))In this broadcast@else Available @endif</td>
+          <td><x-badge :status="$d->isOnline() ? 'online' : 'offline'"/></td>
+          <td>@if($busy)<x-badge status="In another broadcast"/>@elseif($assigned->contains($d->id))In this broadcast@else Available @endif</td>
         </tr>
       @endforeach</tbody></table></div>@endif
     @if($manage && $devices->isNotEmpty())<div class="sticky-bar"><button class="btn" type="submit"><x-icon name="save"/>Save devices</button></div>@endif
@@ -151,7 +151,7 @@
   <div class="table-wrap"><table>
     <thead><tr><th>Time</th><th>Device</th><th>Action</th><th>Status</th><th class="num">Version</th><th>Message</th></tr></thead>
     <tbody>@foreach($tasks as $t)
-      <tr><td class="nowrap">{{ $fdt($t->created_at) }}</td><td>{{ $t->device->name ?? 'Removed device' }}</td><td>{{ ucfirst($t->action) }}</td><td>@include('partials.badge', ['state' => $t->status])</td><td class="num">{{ $t->version }}</td><td>{{ $t->message }}</td></tr>
+      <tr><td class="nowrap">{{ $fdt($t->created_at) }}</td><td>{{ $t->device->name ?? 'Removed device' }}</td><td>{{ ucfirst($t->action) }}</td><td><x-badge :status="$t->status"/></td><td class="num">{{ $t->version }}</td><td>{{ $t->message }}</td></tr>
     @endforeach</tbody></table></div>@endif
 </section>
 @endif

@@ -31,7 +31,7 @@
       <tr data-device-id="{{ $d->id }}">
         @if($manage)<td class="check-col"><input type="checkbox" name="ids[]" value="{{ $d->id }}" form="bulk-form" data-row-check data-name="{{ $d->name }}" aria-label="Select {{ $d->name }}"></td>@endif
         <td><a href="{{ route('devices.show', $d) }}">{{ $d->name }}</a></td>
-        <td data-field="online">@include('partials.badge', ['state' => $d->isOnline() ? 'online' : 'offline'])</td>
+        <td data-field="online"><x-badge :status="$d->isOnline() ? 'online' : 'offline'"/></td>
         <td data-field="state">{{ $d->state ? ucfirst($d->state) : '' }}</td>
         <td data-field="now_playing">{{ $d->now_playing }}</td>
         <td class="num" data-field="download_percent">{{ $d->download_percent !== null ? $d->download_percent.'%' : '' }}</td>
