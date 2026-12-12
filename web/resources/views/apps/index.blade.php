@@ -45,4 +45,4 @@
 </dialog>
 @endif
 @endsection
-@push('scripts')<script src="{{ asset('js/apps.js') }}" defer></script>@endpush
+@push('scripts')<script src="{{ \App\Support\Assets::url('js/apps.js') }}" defer></script>@endpush

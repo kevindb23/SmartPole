@@ -72,4 +72,4 @@
 </dialog>
 @endif
 @endsection
-@push('scripts')<script src="{{ asset('js/devices.js') }}" defer></script>@endpush
+@push('scripts')<script src="{{ \App\Support\Assets::url('js/devices.js') }}" defer></script>@endpush

@@ -291,3 +291,10 @@ table.compact th, table.compact td { padding: 12px 10px; }
 .notes { white-space: pre-wrap; word-break: break-word; background: var(--bg, #f3f7f6); border: 1px solid var(--line); padding: var(--s2); max-height: 420px; overflow: auto; }
 pre.log { background: var(--ink); color: #d7dcdf; padding: var(--s2); max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 15px; margin: var(--s1) 0; }
 .kv dd { word-break: break-word; min-width: 0; }
+
+/* Layout safety: wide content scrolls inside its panel, the page itself never scrolls sideways. */
+body { overflow-x: hidden; }
+.main { max-width: 100%; min-width: 0; }
+.panel { overflow-x: auto; }
+.page-head > div { min-width: 0; }
+@media (max-width: 1100px) { :root { --side-w: 240px; } .main { padding-left: var(--s2); padding-right: var(--s2); } }

@@ -59,7 +59,7 @@ Replace `YOUR_DOMAIN` with your host name and `CHANGE_ME_STRONG_PASSWORD` with a
 | Component | Needed | Notes |
 |---|---|---|
 | PHP | 8.3 or newer | CLI plus PHP-FPM |
-| PHP extensions | `ctype`, `curl`, `dom`, `fileinfo`, `filter`, `iconv`, `libxml`, `mbstring`, `openssl`, `pdo_mysql` (or `pdo_sqlite`), `phar`, `session`, `simplexml`, `tokenizer`, `xml`, `xmlwriter`, `zip` | Laravel requires most of them; the app itself needs `fileinfo` (checks real file types) and `zip` (checks web uploads). `intl` and `gd` are not required |
+| PHP extensions | `ctype`, `curl`, `dom`, `fileinfo`, `filter`, `iconv`, `libxml`, `mbstring`, `openssl`, `pdo_mysql` (or `pdo_sqlite`), `phar`, `session`, `simplexml`, `tokenizer`, `xml`, `xmlwriter`, `zip`, `intl` | Laravel requires most of them; the app itself needs `fileinfo` (checks real file types) and `zip` (checks web uploads). **`intl` is required** (the app and Laravel's string and number formatting use it). Package names: `php-intl` or the versioned `php8.3-intl` on Debian and Ubuntu, `php-intl` on RHEL, Rocky and Alma (from the PHP module stream or Remi), `php-intl` on Arch (then enable `extension=intl`), `php8-intl` on openSUSE. Check with `php -m \| grep intl` (it must print `intl`), and restart PHP-FPM after installing. `gd` is not required |
 | Composer | 2.x | Install from the official installer, section 3 |
 | Web server | Nginx or Apache 2.4 | Document root is `web/public` |
 | Database | SQLite (small installs) or MySQL 8 / MariaDB 10.6+ (production) | PostgreSQL is not covered here |

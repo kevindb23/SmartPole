@@ -135,4 +135,4 @@
 </section>
 @endif
 @endsection
-@push('scripts')<script src="{{ asset('js/playlist.js') }}" defer></script>@endpush
+@push('scripts')<script src="{{ \App\Support\Assets::url('js/playlist.js') }}" defer></script>@endpush

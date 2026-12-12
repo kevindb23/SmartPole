@@ -77,4 +77,4 @@
   <div class="dlg-foot"><button type="button" class="btn secondary" id="pk-cancel">Cancel</button><button type="button" class="btn" id="pk-select">Select</button></div>
 </dialog>
 @endsection
-@push('scripts')<script src="{{ asset('js/tracks.js') }}" defer></script>@endpush
+@push('scripts')<script src="{{ \App\Support\Assets::url('js/tracks.js') }}" defer></script>@endpush

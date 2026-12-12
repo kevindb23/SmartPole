@@ -156,4 +156,4 @@
 </section>
 @endif
 @endsection
-@push('scripts')<script src="{{ asset('js/broadcasts.js') }}" defer></script>@endpush
+@push('scripts')<script src="{{ \App\Support\Assets::url('js/broadcasts.js') }}" defer></script>@endpush
