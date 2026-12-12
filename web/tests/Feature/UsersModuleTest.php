@@ -339,4 +339,35 @@ class UsersModuleTest extends FeatureTestCase
             $this->assertNotNull($r($id)->email_verified_at);
         }
     }
+
+    public function test_make_admin_runs_without_prompts(): void
+    {
+        // --password
+        $this->artisan('signage:make-admin', ['email' => 'a1@example.com', 'name' => 'A One', '--password' => 'long-enough-1'])->assertExitCode(0);
+        $a1 = User::where('email', 'a1@example.com')->first();
+        $this->assertTrue($a1->isAdmin());
+        $this->assertTrue(\Hash::check('long-enough-1', $a1->password));
+
+        // --password-env
+        putenv('TEST_ADMIN_PW=from-the-environment');
+        $this->artisan('signage:make-admin', ['email' => 'a2@example.com', '--password-env' => 'TEST_ADMIN_PW'])->assertExitCode(0);
+        $this->assertTrue(\Hash::check('from-the-environment', User::where('email', 'a2@example.com')->first()->password));
+        putenv('TEST_ADMIN_PW');
+
+        // missing or empty variable
+        $this->artisan('signage:make-admin', ['email' => 'a3@example.com', '--password-env' => 'NO_SUCH_VARIABLE_XYZ'])->expectsOutputToContain('empty or not set')->assertExitCode(1);
+        $this->assertNull(User::where('email', 'a3@example.com')->first());
+
+        // too short
+        $this->artisan('signage:make-admin', ['email' => 'a4@example.com', '--password' => 'short'])->assertExitCode(1);
+
+        // --generate prints a random password once and it works
+        \Illuminate\Support\Facades\Artisan::call('signage:make-admin', ['email' => 'a5@example.com', '--generate' => true]);
+        $out = \Illuminate\Support\Facades\Artisan::output();
+        $this->assertMatchesRegularExpression('/Generated password: (\S{20})/', $out);
+        preg_match('/Generated password: (\S{20})/', $out, $m);
+        $this->assertTrue(\Hash::check($m[1], User::where('email', 'a5@example.com')->first()->password));
+        $log = is_file(storage_path('logs/laravel.log')) ? file_get_contents(storage_path('logs/laravel.log')) : '';
+        $this->assertStringNotContainsString($m[1], $log);
+    }
 }

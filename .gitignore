@@ -7,9 +7,11 @@ web/node_modules/
 *.sqlite
 *.sqlite-journal
 web/storage/logs/*
+!web/storage/logs/.gitignore
 web/storage/framework/cache/*
 web/storage/framework/sessions/*
 web/storage/framework/views/*
+!web/storage/framework/views/.gitignore
 web/storage/app/*
 !web/storage/app/.gitignore
 .phpunit.cache/
