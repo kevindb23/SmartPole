@@ -1,7 +1,6 @@
 {{-- Screen size, preset or custom layout, focus box. Built by public/js/layout-editor.js from the JSON below. --}}
 <section class="panel" id="layout-editor" data-save-url="{{ route('broadcasts.screen', $broadcast) }}" @if(! $manage) data-readonly="1" @endif>
   <h2>Screen and layout</h2>
-  <p class="muted">Draw the screen at its real aspect ratio, place boxes where the content goes, and drag playlists onto the boxes. The focus box is the part of the screen a small display shows first.</p>
   <script type="application/json" id="le-config">@json($editor)</script>
 
   <div class="le-bar">
@@ -20,7 +19,7 @@
 
   <div class="le-main">
     <div class="le-stage">
-      <div class="le-wrap"><div class="le-canvas" id="le-canvas" tabindex="0" aria-label="Screen canvas. Arrow keys move the selected box."></div></div>
+      <div class="le-wrap"><div class="le-canvas" id="le-canvas" tabindex="0" aria-label="Screen canvas" title="Arrow keys move the selected box. Alt turns snapping off."></div></div>
       <p class="muted le-info" id="le-info" aria-live="polite"></p>
     </div>
     <aside class="le-side">
@@ -31,7 +30,7 @@
       </div>
       <div class="le-group">
         <h3>Preview playlists</h3>
-        <p class="muted">Drag onto a box to preview it while aligning. Choose the real playlists in the table below.</p>
+        <p class="muted">Drag to preview only. Choose playlists in the table below.</p>
         <div class="le-chips" id="le-playlists"></div>
         <button type="button" class="btn secondary small" id="le-clear-pv"><x-icon name="x"/>Clear previews</button>
       </div>
@@ -71,17 +70,15 @@
 
   <div id="le-align-panel" class="le-align" hidden>
     <h3>Manual alignment</h3>
-    <p class="muted">The selected box is a window onto its content. Drag the content (or use the wheel, arrow keys and the fields) to choose which part shows. Values are percentages of the content, so they work for any item size.</p>
     <div class="le-az-src">
-      <label for="le-az-source">Preview source</label>
+      <label for="le-az-source" title="Editor only, not saved. Remembered for this browser session.">Preview source</label>
       <input type="search" id="le-az-filter" placeholder="Filter files" aria-label="Filter preview source files">
       <select id="le-az-source"></select>
       <img id="le-az-thumb" class="le-az-thumb" alt="" hidden>
-      <span class="muted">Editor only, not saved. Remembered for this browser session.</span>
     </div>
     <div class="le-az-row">
       <div class="le-az-stagewrap" id="le-az-stagewrap">
-        <div class="le-az-stage" id="le-az-stage" tabindex="0" aria-label="Content under the window. Drag to pan, wheel to zoom, arrow keys nudge by half a percent.">
+        <div class="le-az-stage" id="le-az-stage" tabindex="0" aria-label="Content under the window" title="Drag to pan. Wheel to zoom. Arrow keys nudge by 0.5%. Alt turns snapping off.">
           <div class="le-az-content" id="le-az-content">
             <video id="le-az-video" muted loop playsinline preload="auto" hidden></video>
             <img id="le-az-img" alt="" draggable="false" hidden>
@@ -101,7 +98,7 @@
       </div>
       <div class="le-az-side">
         <div class="field"><label for="le-az-zoom">Zoom</label>
-          <div class="le-az-zoomrow"><input id="le-az-zoom" type="range" min="1" max="8" step="0.01" value="1"><input id="le-az-zoomn" type="number" min="1" max="8" step="0.05" value="1"></div></div>
+          <div class="le-az-zoomrow"><input id="le-az-zoom" type="range" min="1" max="8" step="0.01" value="1"><input id="le-az-zoomn" title="Zoom 1 to 8" type="number" min="1" max="8" step="0.05" value="1"></div></div>
         <div class="le-xywh le-az-two">
           <div class="field"><label for="le-az-cx">Centre X (%)</label><input id="le-az-cx" type="number" min="0" max="100" step="0.5"></div>
           <div class="field"><label for="le-az-cy">Centre Y (%)</label><input id="le-az-cy" type="number" min="0" max="100" step="0.5"></div>
@@ -112,7 +109,7 @@
           <button type="button" class="btn secondary small" id="le-az-reset"><x-icon name="refresh"/>Reset</button>
         </div>
         <div id="le-ref-wrap">
-          <p class="muted">The size of the content is not known (no file chosen), so a reference size is used.</p>
+          <p class="muted">Content size unknown: reference size.</p>
           <div class="field"><label for="le-ref-size">Reference size</label>
             <select id="le-ref-size"><option value="1920x1080">1920 x 1080</option><option value="1280x720">1280 x 720</option><option value="3840x2160">3840 x 2160</option><option value="custom">Custom</option></select></div>
           <div class="le-xywh le-az-two">
@@ -127,7 +124,6 @@
 
   <div id="le-table-wrap" class="le-table" hidden>
     <h3>Boxes and playlists</h3>
-    <p class="muted">Each box plays the playlists chosen here. Loopback playlists play in a loop; advertising playlists interrupt at set intervals. Select a row to select the box.</p>
     <div class="table-wrap"><table>
       <thead><tr><th>Box</th><th>Size</th><th>Position</th><th>Playlists</th><th>Align</th><th>Focus</th><th class="actions-col"></th></tr></thead>
       <tbody id="le-rows"></tbody>

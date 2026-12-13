@@ -66,7 +66,7 @@
 
 <section class="panel">
   <h2>Playlists in each zone</h2>
-  <p class="muted">Zone 1 is the main zone. Loopback playlists play in a loop; advertising playlists interrupt at set intervals.</p>
+  
   <form method="POST" action="{{ route('broadcasts.zones', $broadcast) }}" id="zones-form">
     @csrf @method('PUT')
     <input type="hidden" name="zone_count" value="{{ count($zones) }}">

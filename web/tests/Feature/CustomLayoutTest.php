@@ -200,7 +200,7 @@ class CustomLayoutTest extends FeatureTestCase
         $this->assertStringContainsString('id="le-rows"', $html);
         $this->assertStringContainsString('Boxes and playlists', $html);
         $this->assertStringContainsString('<h3>Preview playlists</h3>', $html);
-        $this->assertStringContainsString('Drag onto a box to preview it while aligning. Choose the real playlists in the table below.', $html);
+        $this->assertStringContainsString('Drag to preview only. Choose playlists in the table below.', $html);
         $this->assertStringContainsString('id="le-clear-pv"', $html);
         $this->assertStringNotContainsString('le-add-pl', $html, 'the inspector no longer assigns content');
     }
