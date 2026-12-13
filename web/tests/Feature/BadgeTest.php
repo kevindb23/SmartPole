@@ -50,6 +50,8 @@ class BadgeTest extends FeatureTestCase
         $this->assertMatchesRegularExpression('/tbody td, tbody td a, tbody td strong, tbody td b[^{]*\{\s*font-weight:\s*400/', $css);
         $this->assertDoesNotMatchRegularExpression('/\.btn[^{]*\{[^}]*font-weight:\s*(6|7|8|9)00/', substr($css, strrpos($css, '/* ---- Weights')));
         $this->assertMatchesRegularExpression('/thead th\s*\{[^}]*font-weight:\s*600/', $css);
+        // Nothing inside a table body is bold or medium weight: badges and buttons in rows are regular too.
+        $this->assertMatchesRegularExpression('/tbody td \.badge, tbody td \.btn[^{]*\{\s*font-weight:\s*400/', $css);
         $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(resource_path('views')));
         foreach ($it as $f) {
             if (! $f->isFile() || str_contains($f->getPathname(), 'mail')) {
