@@ -7,12 +7,13 @@
 <title>@yield('title') - {{ config('app.name') }}</title>
 <link rel="preload" href="{{ asset('fonts/poppins/poppins-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ \App\Support\Assets::url('css/app.css') }}">
-<link rel="icon" type="image/png" href="{{ asset('img/1wan-screenflash-icon-64.png') }}">
+<link rel="icon" type="image/png" href="{{ asset('img/1wan-favicon-64.png') }}">
+<link rel="apple-touch-icon" href="{{ asset('img/1wan-touch-256.png') }}">
 </head>
 <body>
 <main class="guest">
   <div class="box">
-    <img class="guest-logo" src="{{ asset('img/logo.png') }}" alt="1WAN" height="120">
+    <div class="guest-brand"><img class="guest-logo" src="{{ asset('img/1wan-logo-white.png') }}" alt="1WAN" width="180" height="118"></div>
     @include('partials.flash')
     @yield('content')
   </div>

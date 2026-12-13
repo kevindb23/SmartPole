@@ -54,7 +54,7 @@ code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
 /* Shell */
 .shell { display: flex; min-height: 100vh; }
 .sidebar { width: var(--side-w); background: var(--sidebar-bg); color: #d7dcdf; flex: none; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
-.brand img { height: 104px; width: auto; display: block; margin: 0 auto; }
+.brand img { width: 112px; height: auto; display: block; margin: 0 auto; }
 .brand { padding: 12px var(--s2); font-weight: 600; font-size: 18px; color: #fff; border-bottom: 1px solid var(--sidebar-line); text-decoration: none; display: block; }
 .main { flex: 1; min-width: 0; padding: var(--s3) var(--s4) var(--s4); max-width: none; }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; margin-bottom: var(--s2); }
@@ -216,7 +216,8 @@ dialog form { margin: 0; }
 tr.dragging { opacity: .5; }
 .sticky-bar { position: sticky; bottom: 0; background: var(--surface); border: 1px solid var(--line); padding: var(--s1) var(--s2); display: flex; gap: var(--s1); justify-content: flex-end; margin-top: var(--s2); }
 
-.guest .guest-logo { display: block; height: 104px; width: auto; margin: 0 auto var(--s2); }
+.guest .guest-brand { background: #0e0e0f; padding: 16px; margin-bottom: var(--s2); }
+.guest .guest-logo { display: block; width: 180px; height: auto; margin: 0 auto; }
 
 /* ---- Colour pass: flat solid fills only ---- */
 :root { --bg: #eef2f1; }

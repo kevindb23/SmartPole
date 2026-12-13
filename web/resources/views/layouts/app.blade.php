@@ -8,7 +8,8 @@
 <link rel="preload" href="{{ asset('fonts/poppins/poppins-latin-400-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ \App\Support\Assets::url('css/app.css') }}">
 <script>try{if(localStorage.getItem('signage-nav')==='collapsed'){document.documentElement.classList.add('nav-collapsed');}}catch(e){}</script>
-<link rel="icon" type="image/png" href="{{ asset('img/1wan-screenflash-icon-64.png') }}">
+<link rel="icon" type="image/png" href="{{ asset('img/1wan-favicon-64.png') }}">
+<link rel="apple-touch-icon" href="{{ asset('img/1wan-touch-256.png') }}">
 </head>
 <body>
 @php
@@ -39,7 +40,7 @@
 @endphp
 <div class="shell">
   <aside class="sidebar" id="sidebar">
-    <a class="brand" href="{{ route('dashboard') }}" aria-label="{{ config('app.name') }}"><img src="{{ asset('img/logo.png') }}" alt="1WAN" height="120"></a>
+    <a class="brand" href="{{ route('dashboard') }}" aria-label="{{ config('app.name') }}"><img src="{{ asset('img/1wan-logo-white.png') }}" alt="1WAN" width="112" height="73"></a>
     <nav aria-label="Main">
       <ul class="nav" id="sidebar-nav">
         <li class="nav-group"><span class="nav-label">Overview</span>
