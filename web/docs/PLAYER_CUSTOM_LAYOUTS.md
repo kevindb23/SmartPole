@@ -1,5 +1,7 @@
 # Custom layouts: spec for the Android player
 
+See also `PLAYER_MEDIA_EDITS.md` for the optional per item and per box video and audio edits (mute, volume, clips, speed, fades, box audio).
+
 ## Message for the Android thread (manual alignment, added after v1.3.0)
 
 Kevin wants a custom screen (for example 400 x 900) to act as a **window onto the content** (for example a 1920 x 1080 video), with the part that shows chosen by hand in the web editor. Implement exactly this, on top of the custom layout rendering you already have:

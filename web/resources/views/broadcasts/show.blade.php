@@ -48,6 +48,7 @@
 
 @elseif($tab === 'content')
 @include('broadcasts._layout-editor')
+@include('broadcasts._media-editor')
 <section class="panel">
   <h2>Preset layouts</h2>
   <form method="POST" id="layout-form" action="{{ route('broadcasts.layout', $broadcast) }}">
@@ -160,5 +161,5 @@
 @endif
 @endsection
 @push('scripts')<script src="{{ \App\Support\Assets::url('js/broadcasts.js') }}" defer></script>
-@if($tab === 'content')<script src="{{ \App\Support\Assets::url('js/layout-math.js') }}" defer></script><script src="{{ \App\Support\Assets::url('js/layout-editor.js') }}" defer></script>@endif
+@if($tab === 'content')<script src="{{ \App\Support\Assets::url('js/layout-math.js') }}" defer></script><script src="{{ \App\Support\Assets::url('js/layout-editor.js') }}" defer></script><script src="{{ \App\Support\Assets::url('js/clip-math.js') }}" defer></script><script src="{{ \App\Support\Assets::url('js/media-editor.js') }}" defer></script>@endif
 @endpush

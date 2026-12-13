@@ -33,7 +33,7 @@ return [
     'storage_disk' => 'media',
     'max_upload_kb' => 2097152, // 2 GB
     'allowed_extensions' => [
-        'video' => ['mp4', 'avi'], 'audio' => ['mp3', 'wav'], 'image' => ['jpg', 'jpeg', 'png', 'gif'], 'web' => ['zip'],
+        'video' => ['mp4', 'avi'], 'audio' => ['mp3', 'm4a', 'wav'], 'image' => ['jpg', 'jpeg', 'png', 'gif'], 'web' => ['zip'],
     ],
 
     // Self-registered accounts ("signup") start with these limits. Administrators can change them per account in Users.

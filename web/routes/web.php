@@ -136,6 +136,7 @@ Route::middleware(['auth', 'active', 'verified.signage'])->group(function () {
     Route::delete('/broadcasts/{broadcast}', [BroadcastController::class, 'destroy'])->middleware('perm:broadcasts.manage')->name('broadcasts.destroy');
     Route::put('/broadcasts/{broadcast}/layout', [BroadcastController::class, 'layout'])->middleware('perm:broadcasts.manage')->name('broadcasts.layout');
     Route::put('/broadcasts/{broadcast}/screen', [BroadcastController::class, 'screen'])->middleware('perm:broadcasts.manage')->name('broadcasts.screen'); // layout editor: JSON
+    Route::put('/broadcasts/{broadcast}/media-edits', [BroadcastController::class, 'mediaEdits'])->middleware('perm:broadcasts.manage')->name('broadcasts.media-edits'); // video and audio edit list: JSON
     Route::put('/broadcasts/{broadcast}/zones', [BroadcastController::class, 'zones'])->middleware('perm:broadcasts.manage')->name('broadcasts.zones'); // zones[i][] playlist ids
     Route::put('/broadcasts/{broadcast}/devices', [BroadcastController::class, 'devices'])->middleware('perm:broadcasts.manage')->name('broadcasts.devices'); // device_ids[]
     Route::post('/broadcasts/{broadcast}/play', [BroadcastController::class, 'play'])->middleware('perm:broadcasts.manage')->name('broadcasts.play');

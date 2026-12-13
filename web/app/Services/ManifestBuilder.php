@@ -7,6 +7,7 @@ use App\Models\Device;
 use App\Models\MediaFile;
 use App\Models\Playlist;
 use App\Support\LayoutMath;
+use App\Support\MediaEdits;
 
 class ManifestBuilder
 {
@@ -36,11 +37,14 @@ class ManifestBuilder
 
         $files = [];
         $zones = [];
+        $edits = (array) ($broadcast->media_edits['zones'] ?? []);
+        $editFiles = $this->editFiles($broadcast, $edits);
         foreach ($defs as $d) {
             $loop = [];
             $adv = [];
+            $zoneEdit = (array) ($edits[(string) Broadcast::zoneKey($d['id'], $custom)] ?? []);
             foreach ($pivots->get(Broadcast::zoneKey($d['id'], $custom), collect()) as $playlist) {
-                $entry = $this->playlist($playlist, $files);
+                $entry = $this->playlist($playlist, $files, (array) ($zoneEdit['items'] ?? []), $editFiles);
                 if ($playlist->kind === Playlist::ADVERTISING) {
                     $adv[] = $entry;
                 } else {
@@ -48,7 +52,7 @@ class ManifestBuilder
                 }
             }
             // rect, loopback and advertising are the fields older players read. The rest describes custom layouts.
-            $zones[] = [
+            $zone = [
                 'index' => $d['id'],
                 'rect' => [$d['x'], $d['y'], $d['w'], $d['h']],
                 'name' => $d['name'],
@@ -59,6 +63,11 @@ class ManifestBuilder
                 'loopback' => $loop,
                 'advertising' => $adv,
             ];
+            // Optional extras for players that edit media. Absent when the box has no audio track, so unedited broadcasts stay unchanged.
+            if ($audio = $this->zoneAudio($zoneEdit['audio'] ?? null, $editFiles, $files)) {
+                $zone['audio'] = $audio;
+            }
+            $zones[] = $zone;
         }
 
         $focusMode = in_array($broadcast->focus_mode, ['fit', 'center'], true) && $broadcast->focus_zone !== null
@@ -141,8 +150,83 @@ class ManifestBuilder
         return array_column($this->build($device)['files'], 'uuid');
     }
 
-    private function playlist(Playlist $playlist, array &$files): array
+    /** Files used by the edit list (box audio and joined clips), of this account, by id. */
+    private function editFiles(Broadcast $broadcast, array $edits): \Illuminate\Support\Collection
     {
+        $ids = [];
+        foreach ($edits as $z) {
+            if (! empty($z['audio']['file_id'])) {
+                $ids[] = (int) $z['audio']['file_id'];
+            }
+            foreach ((array) ($z['items'] ?? []) as $i) {
+                foreach ((array) ($i['clips'] ?? []) as $c) {
+                    if (! empty($c['file_id'])) {
+                        $ids[] = (int) $c['file_id'];
+                    }
+                }
+            }
+        }
+
+        return $ids === [] ? collect() : MediaFile::where('account_id', $broadcast->account_id)->whereIn('id', array_unique($ids))->get()->keyBy('id');
+    }
+
+    /** The box audio track as players read it, or null when there is none or its file is gone. */
+    private function zoneAudio($a, $editFiles, array &$files): ?array
+    {
+        $a = MediaEdits::audio($a);
+        $f = $a ? $editFiles->get($a['file_id']) : null;
+        if (! $f || $f->kind !== 'audio') {
+            return null;
+        }
+        $files[$f->uuid] ??= $this->fileEntry($f);
+
+        return ['uuid' => $f->uuid, 'url' => url('/api/device/media/'.$f->uuid), 'offset' => $a['offset'], 'volume' => $a['volume'], 'loop' => $a['loop'], 'muteVideo' => $a['mute_video']];
+    }
+
+    /** Adds the optional edit fields of one item: muted, volume, fadeIn, fadeOut, clips and editedDuration. Only what differs from the default. */
+    private function applyEdit(array &$row, $edit, $editFiles, array &$files): void
+    {
+        if (! is_array($edit)) {
+            return;
+        }
+        $e = MediaEdits::item($edit);
+        if (MediaEdits::itemIsDefault($e)) {
+            return;
+        }
+        if ($e['muted']) {
+            $row['muted'] = true;
+        }
+        if ($e['volume'] !== 100) {
+            $row['volume'] = $e['volume'];
+        }
+        if ($e['fade_in'] > 0) {
+            $row['fadeIn'] = $e['fade_in'];
+        }
+        if ($e['fade_out'] > 0) {
+            $row['fadeOut'] = $e['fade_out'];
+        }
+        if ($row['type'] === 'video' && $e['clips']) {
+            // a clip that joins in another video needs that video; clips of a deleted or non-video file are left out
+            $usable = array_values(array_filter($e['clips'], fn ($c) => $c['file_id'] === null || $editFiles->get($c['file_id'])?->kind === 'video'));
+            $clips = MediaEdits::playerClips($usable, function (int $id) use ($editFiles, &$files) {
+                $f = $editFiles->get($id);
+                if (! $f || $f->kind !== 'video') {
+                    return null;
+                }
+                $files[$f->uuid] ??= $this->fileEntry($f);
+
+                return $f->uuid;
+            });
+            if ($clips) {
+                $row['clips'] = $clips;
+                $row['editedDuration'] = MediaEdits::totalSeconds($usable);
+            }
+        }
+    }
+
+    private function playlist(Playlist $playlist, array &$files, array $itemEdits = [], $editFiles = null): array
+    {
+        $editFiles ??= collect();
         $tracks = [];
         foreach ($playlist->tracks as $t) {
             $row = [
@@ -169,6 +253,9 @@ class ManifestBuilder
                 $row['uuid'] = $f->uuid;
                 $row['duration'] = $t->duration_sec ?? $f->duration_sec;
                 $files[$f->uuid] ??= $this->fileEntry($f);
+                if (in_array($f->kind, ['video', 'audio'], true) && isset($itemEdits[(string) $t->id])) {
+                    $this->applyEdit($row, $itemEdits[(string) $t->id], $editFiles, $files);
+                }
             } elseif ($t->source === 'url') {
                 $row['type'] = $t->url_type;
                 $row['url'] = $t->url;

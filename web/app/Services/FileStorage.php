@@ -14,6 +14,7 @@ class FileStorage
         'mp4' => ['video/mp4', 'video/x-m4v', 'video/quicktime'],
         'avi' => ['video/x-msvideo', 'video/avi', 'video/vnd.avi', 'video/msvideo'],
         'mp3' => ['audio/mpeg', 'audio/mp3', 'audio/x-mpeg'],
+        'm4a' => ['audio/mp4', 'audio/x-m4a', 'audio/m4a', 'video/mp4'],
         'wav' => ['audio/x-wav', 'audio/wav', 'audio/wave', 'audio/vnd.wave'],
         'jpg' => ['image/jpeg'],
         'jpeg' => ['image/jpeg'],
@@ -130,7 +131,7 @@ class FileStorage
                 return null;
             }
             $r = match ($ext) {
-                'mp4' => $this->mp4($fh, filesize($path)),
+                'mp4', 'm4a' => $this->mp4($fh, filesize($path)),
                 'wav' => $this->wav($fh),
                 'avi' => $this->avi($fh),
                 'mp3' => $this->mp3($fh, filesize($path)),

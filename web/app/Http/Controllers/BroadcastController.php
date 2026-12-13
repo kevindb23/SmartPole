@@ -8,6 +8,7 @@ use App\Models\DeviceTask;
 use App\Models\Playlist;
 use App\Services\BroadcastDispatcher;
 use App\Services\ManifestBuilder;
+use App\Support\MediaEdits;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -96,6 +97,7 @@ class BroadcastController extends Controller
             'layouts' => $layouts,
             'zones' => $zones,
             'editor' => $this->editorData($broadcast, $playlists),
+            'mediaEditor' => $tab === 'content' ? $this->mediaEditorData($broadcast) : null,
             'screenPresets' => config('signage.screen_presets'),
             'loopbackPlaylists' => $playlists->where('kind', Playlist::LOOPBACK)->values(),
             'advertisingPlaylists' => $playlists->where('kind', Playlist::ADVERTISING)->values(),
@@ -339,6 +341,117 @@ class BroadcastController extends Controller
         });
 
         return response()->json(['saved' => true, 'message' => 'Layout saved.', 'version' => (int) $broadcast->fresh()->version]);
+    }
+
+    /**
+     * Saves the non-destructive edit list: box audio, and per item mute, volume, fades and clips.
+     * Body: {zones: {"<zone key>": {audio: {...}|null, items: {"<track id>": {...}}}}}. Keys are broadcast_zone_playlists.zone values.
+     */
+    public function mediaEdits(Request $request, int $broadcast)
+    {
+        $broadcast = $this->find($request, $broadcast);
+        $in = $request->input('zones');
+        if (! is_array($in) || count($in) > 64) {
+            return response()->json(['message' => 'The edit list is not valid.'], 422);
+        }
+
+        $custom = $broadcast->layout_mode === 'custom';
+        $keys = collect(app(ManifestBuilder::class)->zoneDefs($broadcast))->mapWithKeys(fn ($d) => [(string) Broadcast::zoneKey($d['id'], $custom) => $d['id']]);
+        // tracks that can be edited: video and audio files in the playlists of each box
+        $tracks = [];
+        foreach ($broadcast->zonePlaylists()->with('tracks.file')->get() as $p) {
+            foreach ($p->tracks as $t) {
+                if ($t->source === 'file' && $t->file && in_array($t->file->kind, ['video', 'audio'], true)) {
+                    $tracks[(string) $p->pivot->zone][(string) $t->id] = $t->file->kind;
+                }
+            }
+        }
+        $own = fn (array $ids, string $kind) => \App\Models\MediaFile::where('account_id', $broadcast->account_id)->where('kind', $kind)->whereIn('id', $ids)->pluck('id')->all();
+
+        $out = [];
+        $audioIds = [];
+        $clipIds = [];
+        foreach ($in as $key => $z) {
+            if (! $keys->has((string) $key) || ! is_array($z)) {
+                continue; // a box that is no longer in the layout
+            }
+            $row = ['audio' => MediaEdits::audio($z['audio'] ?? null), 'items' => []];
+            if ($row['audio']) {
+                $audioIds[] = $row['audio']['file_id'];
+            }
+            foreach (array_slice((array) ($z['items'] ?? []), 0, 300, true) as $tid => $item) {
+                if (! isset($tracks[(string) $key][(string) $tid])) {
+                    continue; // an item that is no longer in the box
+                }
+                $e = MediaEdits::item($item);
+                if ($e['clips'] && ! collect($e['clips'])->contains(fn ($c) => $c['keep'])) {
+                    return response()->json(['message' => 'Keep at least one clip in every edited video.'], 422);
+                }
+                if ($tracks[(string) $key][(string) $tid] !== 'video') {
+                    $e['clips'] = [];
+                }
+                foreach ($e['clips'] as $c) {
+                    if ($c['file_id'] !== null) {
+                        $clipIds[] = $c['file_id'];
+                    }
+                }
+                if (! MediaEdits::itemIsDefault($e)) {
+                    $row['items'][(string) $tid] = $e;
+                }
+            }
+            if ($row['audio'] || $row['items']) {
+                $out[(string) $key] = $row;
+            }
+        }
+        if (array_diff($audioIds, $own(array_unique($audioIds), 'audio'))) {
+            return response()->json(['message' => 'The audio track must be an audio file from your Files library.'], 422);
+        }
+        if (array_diff($clipIds, $own(array_unique($clipIds), 'video'))) {
+            return response()->json(['message' => 'Clips can only join videos from your Files library.'], 422);
+        }
+
+        DB::transaction(function () use ($broadcast, $out) {
+            $broadcast->update(['media_edits' => $out ? ['zones' => $out] : null]);
+            $this->dispatcher->bumpIfPlaying($broadcast);
+        });
+
+        return response()->json(['saved' => true, 'message' => 'Video and audio edits saved.', 'version' => (int) $broadcast->fresh()->version]);
+    }
+
+    /** What the video and audio editor shows: boxes, their video and audio items, the library, and the saved edits. */
+    private function mediaEditorData(Broadcast $broadcast): array
+    {
+        $custom = $broadcast->layout_mode === 'custom';
+        $defs = app(ManifestBuilder::class)->zoneDefs($broadcast);
+        $by = $broadcast->zonePlaylists()->with('tracks.file')->get()->groupBy(fn ($p) => $p->pivot->zone);
+        $zones = [];
+        foreach ($defs as $d) {
+            $key = Broadcast::zoneKey($d['id'], $custom);
+            $items = [];
+            foreach ($by->get($key, collect()) as $p) {
+                foreach ($p->tracks as $t) {
+                    if ($t->source === 'file' && $t->file && in_array($t->file->kind, ['video', 'audio'], true)) {
+                        $items[] = [
+                            'id' => $t->id, 'name' => $t->name ?: $t->file->name, 'playlist' => $p->name, 'kind' => $t->file->kind,
+                            'file_id' => $t->file->id, 'duration' => $t->file->duration_sec ? (float) $t->file->duration_sec : null,
+                            'src' => route('files.preview', $t->file->id),
+                        ];
+                    }
+                }
+            }
+            $zones[] = ['key' => $key, 'name' => $d['name'], 'items' => $items];
+        }
+        $lib = fn (string $kind) => \App\Models\MediaFile::where('account_id', $broadcast->account_id)->where('kind', $kind)->orderBy('name')->limit(300)->get()
+            ->map(fn ($f) => ['id' => $f->id, 'name' => $f->name, 'duration' => $f->duration_sec ? (float) $f->duration_sec : null, 'src' => route('files.preview', $f->id)])->values()->all();
+
+        return [
+            'zones' => $zones,
+            'videos' => $lib('video'),
+            'audios' => $lib('audio'),
+            'edits' => (object) ($broadcast->media_edits['zones'] ?? []),
+            'saveUrl' => route('broadcasts.media-edits', $broadcast),
+            'limits' => ['speedMin' => MediaEdits::SPEED_MIN, 'speedMax' => MediaEdits::SPEED_MAX, 'fadeMax' => MediaEdits::FADE_MAX, 'offsetMax' => MediaEdits::OFFSET_MAX, 'maxClips' => MediaEdits::MAX_CLIPS],
+        ];
     }
 
     /** Data the layout editor needs: both layout kinds as percentage zones plus the content assigned to each. */
