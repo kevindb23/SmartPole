@@ -123,7 +123,7 @@ class SystemUpdateProgressTest extends FeatureTestCase
     {
         $this->github();
         $r = $this->actingAs($this->admin())->get('/system-update')->assertOk();
-        $r->assertSee('Update to v1.3.0')->assertSee('Check now')->assertSee('data-confirm="Update to v1.3.0 now? This will back up the database', false);
+        $r->assertSee('Update to v1.3.0')->assertSee('Check now')->assertSee('data-modal-message="Update to v1.3.0 now? This will back up the database', false);
         $r->assertSee('id="update-progress"', false);
         $html = $r->getContent();
         $this->assertMatchesRegularExpression('/<div id="update-progress" class="upd"\s+hidden\s*>/', $html);

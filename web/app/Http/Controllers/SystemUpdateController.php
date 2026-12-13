@@ -30,6 +30,7 @@ class SystemUpdateController extends Controller
             'failed' => $failed,
             'last' => $last ? ['from' => $last['from'] ?? '', 'target' => $last['target'], 'finished_at' => $last['finished_at']] : null,
             'log' => ($active || $failed) ? $this->updater->logTail() : '',
+            'previous' => $this->updater->rollbackTarget((string) $result['installed']),
         ]);
     }
 
@@ -83,9 +84,54 @@ class SystemUpdateController extends Controller
         return redirect()->route('system-update.index')->with('status', 'The update to '.$data['tag'].' was started.');
     }
 
+    /** Cancel the running update at its next safe point. */
+    public function cancel(Request $request): JsonResponse
+    {
+        [$ok, $message] = $this->updater->requestCancel();
+
+        return response()->json(['cancelled' => $ok, 'message' => $message, 'status' => $this->updater->publicStatus()], $ok ? 200 : 422);
+    }
+
+    /** Roll back to the version that was installed before the last update. The page asks for confirmation in a modal first. */
+    public function rollback(Request $request)
+    {
+        $refuse = function (string $message) use ($request) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 422);
+            }
+
+            return redirect()->route('system-update.index')->withErrors(['run' => $message]);
+        };
+
+        [$can, $why] = $this->updater->webRunnable();
+        if (! $can) {
+            return $refuse($why);
+        }
+        if (in_array($this->updater->status()['state'] ?? '', ['starting', 'running'], true)) {
+            return $refuse('An update is already running.');
+        }
+        if ($problem = $this->updater->rollbackProblem()) {
+            return $refuse($problem.' Nothing was changed.');
+        }
+        if (! $this->updater->preflightOk($this->updater->preflight())) {
+            return $refuse('The preflight checks failed, so nothing was started.');
+        }
+
+        $this->updater->startRollbackInBackground();
+
+        if ($request->expectsJson()) {
+            return response()->json(['started' => true, 'status' => $this->updater->publicStatus()]);
+        }
+
+        return redirect()->route('system-update.index')->with('status', 'The rollback was started.');
+    }
+
     public function status(): JsonResponse
     {
         // Only state, step, total, percent and message: no secrets and no paths.
-        return response()->json($this->updater->publicStatus() + ['log' => $this->updater->logTail()]);
+        $installed = (string) config('signage.version');
+        $prev = $this->updater->rollbackTarget($installed);
+
+        return response()->json($this->updater->publicStatus() + ['log' => $this->updater->logTail(), 'rollback' => $prev ? ['available' => true, 'version' => $prev['version'], 'tag' => $prev['tag']] : ['available' => false]]);
     }
 }

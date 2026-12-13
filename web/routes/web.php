@@ -60,6 +60,8 @@ Route::middleware(['auth', 'active', 'verified.signage'])->group(function () {
         Route::get('/', [SystemUpdateController::class, 'index'])->name('index');
         Route::post('/check', [SystemUpdateController::class, 'check'])->name('check');
         Route::post('/run', [SystemUpdateController::class, 'run'])->name('run');
+        Route::post('/cancel', [SystemUpdateController::class, 'cancel'])->name('cancel');
+        Route::post('/rollback', [SystemUpdateController::class, 'rollback'])->name('rollback');
         Route::get('/status', [SystemUpdateController::class, 'status'])->name('status');
     });
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');

@@ -5,8 +5,11 @@
   var $ = function (id) { return document.getElementById(id); };
   var statusUrl = area.getAttribute('data-status-url');
   var fallbackUrl = area.getAttribute('data-fallback-url');
-  var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || (document.querySelector('#update-form input[name="_token"]') || {}).value;
+  var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || (document.querySelector('#update-form input[name="_token"], #rollback-form input[name="_token"]') || {}).value;
+  var cancelUrl = area.getAttribute('data-cancel-url');
+  var ENDED = ['done', 'failed', 'rolled_back', 'cancelled'];
   var polling = false;
+  var cancelAsked = false; // an in-flight status answer must not undo the label right after Cancel was pressed
   var misses = 0;
 
   var show = function (id, on) { var el = $(id); if (el) { el.hidden = !on; } };
@@ -23,18 +26,34 @@
     $('update-fill').style.width = pct + '%';
     $('update-fill').parentNode.setAttribute('aria-valuenow', String(pct));
     if (d.message) { $('update-text').textContent = d.message; }
+    var cb = $('update-cancel');
+    if (cb) {
+      cb.hidden = d.mode === 'rollback';
+      cb.disabled = !d.can_cancel || cancelAsked;
+      $('update-cancel-text').textContent = d.cancel_requested || cancelAsked ? 'Cancelling...' : 'Cancel update';
+    }
+    if (d.backup) { $('update-backup-path').textContent = d.backup; show('update-backup', true); }
     if (typeof d.log === 'string') { var log = $('update-log'); log.textContent = d.log; log.scrollTop = log.scrollHeight; }
   };
 
   var finish = function (d) {
     polling = false;
     show('update-progress', d.state === 'done' ? true : false);
+    show('rollback-start', false);
     if (d.state === 'done') {
       var tag = d.target || area.getAttribute('data-target');
-      $('update-ok').firstChild.textContent = 'Updated to ' + tag + '. ';
+      $('update-ok').firstChild.textContent = (d.message || ('Updated to ' + tag)) + '. ';
       show('update-ok', true);
       document.querySelector('.upd').classList.add('done');
       setTimeout(function () { window.location.reload(); }, 3000);
+    } else if (d.cancelled) {
+      $('update-cancelled-text').textContent = d.message || 'Cancelled.';
+      show('update-cancelled', true);
+      show('update-fail', false);
+      show('update-log', true);
+      $('update-log-toggle').textContent = 'Hide log';
+      show('update-start', false);
+      setTimeout(function () { window.location.reload(); }, 4000);
     } else {
       $('update-failed-at').textContent = d.failed_step && d.failed_step !== 'Finished' && d.failed_step !== 'Stopped' ? ' at "' + d.failed_step + '"' : '';
       $('update-error').textContent = d.error || '';
@@ -48,7 +67,7 @@
 
   var handle = function (d) {
     misses = 0;
-    if (['done', 'failed', 'rolled_back'].indexOf(d.state) !== -1) { paint(d); finish(d); return; }
+    if (ENDED.indexOf(d.state) !== -1) { paint(d); finish(d); return; }
     paint(d);
     setTimeout(poll, 1000);
   };
@@ -59,7 +78,7 @@
     withTimeout(fallbackUrl, 4000)
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (d && d.state) { d.message = d.message || 'The app is restarting...'; paint(d); if (['done', 'failed', 'rolled_back'].indexOf(d.state) !== -1) { finish(d); return; } }
+        if (d && d.state) { d.message = d.message || 'The app is restarting...'; paint(d); if (ENDED.indexOf(d.state) !== -1) { finish(d); return; } }
         else { $('update-text').textContent = 'The app is restarting...'; }
         setTimeout(poll, 1000);
       })
@@ -81,32 +100,76 @@
     if (polling) { return; }
     polling = true;
     show('update-start', false);
+    show('rollback-start', false);
     show('update-progress', true);
     show('update-fail', false);
+    show('update-cancelled', false);
     poll();
   };
 
-  var form = $('update-form');
-  if (form) {
+  /* ---------- the confirmation modal (replaces the browser's confirm box) ---------- */
+  var modal = $('upd-modal');
+  var askConfirm = function (form) {
+    return new Promise(function (resolve) {
+      if (!modal || typeof modal.showModal !== 'function') { resolve(window.confirm(form.getAttribute('data-modal-message') || 'Continue?')); return; }
+      $('upd-modal-title').textContent = form.getAttribute('data-modal-title') || 'Confirm';
+      $('upd-modal-text').textContent = form.getAttribute('data-modal-message') || '';
+      $('upd-modal-ok-text').textContent = form.getAttribute('data-modal-ok') || 'Confirm';
+      var ok = $('upd-modal-ok'), cancel = $('upd-modal-cancel');
+      ok.classList.toggle('danger', form.getAttribute('data-modal-danger') === '1');
+      var answer = false;
+      var done = function () { ok.removeEventListener('click', yes); cancel.removeEventListener('click', no); modal.removeEventListener('close', closed); };
+      var yes = function () { answer = true; modal.close(); };
+      var no = function () { answer = false; modal.close(); };
+      // Escape and the backdrop close the dialog too: that counts as Cancel. The dialog traps focus while it is open.
+      var closed = function () { done(); resolve(answer); };
+      ok.addEventListener('click', yes); cancel.addEventListener('click', no); modal.addEventListener('close', closed);
+      modal.showModal();
+      cancel.focus();
+    });
+  };
+
+  var post = function (url, form) {
+    var opts = { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token || '', 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin', body: form ? new URLSearchParams(new FormData(form)).toString() : '' };
+    return fetch(url, opts).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }, function () { return { ok: r.ok, body: {} }; }); });
+  };
+
+  var wire = function (form, startingText, fallbackMessage) {
+    if (!form) { return; }
     form.addEventListener('submit', function (e) {
-      if (e.defaultPrevented) { return; } // the confirm dialog was cancelled
       e.preventDefault();
       var btn = form.querySelector('button[type="submit"]');
-      btn.disabled = true;
-      fetch(form.getAttribute('action'), { method: 'POST', headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': token || '', 'Content-Type': 'application/x-www-form-urlencoded' }, credentials: 'same-origin', body: new URLSearchParams(new FormData(form)).toString() })
-        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }, function () { return { ok: r.ok, body: {} }; }); })
-        .then(function (res) {
-          if (!res.ok) {
-            btn.disabled = false;
-            var note = document.querySelector('#update-start .update-note');
-            if (!note) { note = document.createElement('p'); note.className = 'muted update-note'; $('update-start').appendChild(note); }
-            note.textContent = (res.body && res.body.message) || 'The update could not be started.';
-            return;
-          }
-          $('update-text').textContent = 'Starting the update...';
-          begin();
-        })
-        .catch(function () { btn.disabled = false; });
+      askConfirm(form).then(function (yes) {
+        if (!yes) { return; }
+        btn.disabled = true;
+        post(form.getAttribute('action'), form)
+          .then(function (res) {
+            if (!res.ok) {
+              btn.disabled = false;
+              var note = document.querySelector('#update-start .update-note.js-note') || document.querySelector('.js-note');
+              if (!note) { note = document.createElement('p'); note.className = 'muted update-note js-note'; form.parentNode.appendChild(note); }
+              note.textContent = (res.body && res.body.message) || fallbackMessage;
+              return;
+            }
+            $('update-text').textContent = startingText;
+            begin();
+          })
+          .catch(function () { btn.disabled = false; });
+      });
+    });
+  };
+  wire($('update-form'), 'Starting the update...', 'The update could not be started.');
+  wire($('rollback-form'), 'Starting the rollback...', 'The rollback could not be started.');
+
+  var cancelBtn = $('update-cancel');
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', function () {
+      cancelAsked = true;
+      cancelBtn.disabled = true;
+      $('update-cancel-text').textContent = 'Cancelling...';
+      post(cancelUrl, null).then(function (res) {
+        if (!res.ok) { cancelAsked = false; $('update-text').textContent = (res.body && res.body.message) || 'The update could not be cancelled.'; }
+      }).catch(function () {});
     });
   }
 

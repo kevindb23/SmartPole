@@ -15,12 +15,25 @@ class SignageUpdate extends Command
         {--force : Skip the branch and clean working tree checks}
         {--no-backup : Do not back up the database first}
         {--secret= : Maintenance mode bypass secret (used by the web button)}
+        {--rollback : Roll back to the version that was installed before the last update}
         {--force-web : Internal: started from the web page}';
 
     protected $description = 'Check for a new 1WAN Signage release and install it (backup, maintenance mode, fetch, composer, migrate, rollback on failure)';
 
     public function handle(UpdateChecker $checker, Updater $updater): int
     {
+        if ($this->option('rollback')) {
+            if ($problem = $updater->rollbackProblem()) {
+                $this->error($problem.' Nothing was changed.');
+
+                return self::FAILURE;
+            }
+            $ok = $updater->runRollback($this->option('secret') ?: null);
+            $this->line($updater->logTail(25));
+
+            return $ok ? self::SUCCESS : self::FAILURE;
+        }
+
         $result = $checker->check(true, false);
         $installed = $result['installed'];
 

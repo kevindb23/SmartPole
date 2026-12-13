@@ -56,7 +56,141 @@ class Updater
             'failed_step' => in_array($s['failed_step'] ?? null, self::TERMINAL_STEPS, true) ? null : ($s['failed_step'] ?? null),
             'error' => $s['error'] ?? null,
             'finished_at' => $s['finished_at'] ?? null,
+            'mode' => $s['mode'] ?? 'update',
+            'backup' => $s['backup'] ?? null,
+            'cancelled' => ! empty($s['cancelled']),
+            'cancel_requested' => $this->cancelRequested() && in_array($state, ['starting', 'running'], true),
+            'can_cancel' => $this->canCancel($s, $state, $index),
         ];
+    }
+
+    /** The first step that may no longer be cancelled: from the database migration on, the update runs to its end. */
+    private function firstUncancellableIndex(): int
+    {
+        foreach (self::STEPS as $i => [$k]) {
+            if ($k === 'migrate') {
+                return $i + 1;
+            }
+        }
+
+        return count(self::STEPS);
+    }
+
+    private function canCancel(array $s, string $state, int $index): bool
+    {
+        return ($s['mode'] ?? 'update') === 'update'
+            && in_array($state, ['starting', 'running'], true)
+            && $index < $this->firstUncancellableIndex()
+            && ! $this->cancelRequested();
+    }
+
+    public function cancelFile(): string
+    {
+        return $this->dir().'/cancel.flag';
+    }
+
+    public function cancelRequested(): bool
+    {
+        return is_file($this->cancelFile());
+    }
+
+    /**
+     * Ask the running update to stop at its next safe point (after fetch, before checkout, before composer, before migrate).
+     *
+     * @return array{0:bool,1:string}
+     */
+    public function requestCancel(): array
+    {
+        $p = $this->publicStatus();
+        if (! in_array($p['state'], ['starting', 'running'], true)) {
+            return [false, 'No update is running.'];
+        }
+        if ($p['mode'] === 'rollback') {
+            return [false, 'A rollback cannot be cancelled once it has started.'];
+        }
+        if ($p['cancel_requested']) {
+            return [true, 'The update is already being cancelled.'];
+        }
+        if (! $p['can_cancel']) {
+            return [false, 'It is too late to cancel: the database is being migrated, so the update has to finish.'];
+        }
+        File::ensureDirectoryExists($this->dir());
+        file_put_contents($this->cancelFile(), now()->toIso8601String());
+        $this->log('Cancel requested. The update stops at the next safe point.');
+
+        return [true, 'Cancelling at the next safe point...'];
+    }
+
+    public function previousFile(): string
+    {
+        return $this->dir().'/previous.json';
+    }
+
+    /**
+     * The version that was installed before the last update, with the database backup taken at its start.
+     *
+     * @return array{version:string,tag:string,backup:?string,migrated:bool,target:?string,recorded_at:?string}|null
+     */
+    public function previous(): ?array
+    {
+        $f = $this->previousFile();
+        $d = is_file($f) ? json_decode((string) @file_get_contents($f), true) : null;
+        if (! is_array($d) || empty($d['version']) || empty($d['tag']) || ! $this->isTag((string) $d['tag'])) {
+            return null;
+        }
+
+        return ['version' => (string) $d['version'], 'tag' => (string) $d['tag'], 'backup' => $d['backup'] ?? null, 'migrated' => ! empty($d['migrated']), 'target' => $d['target'] ?? null, 'recorded_at' => $d['recorded_at'] ?? null];
+    }
+
+    /** The previous version when rolling back to it makes sense (it differs from what is installed), else null. */
+    public function rollbackTarget(string $installed): ?array
+    {
+        $p = $this->previous();
+
+        return $p !== null && $p['version'] !== ltrim($installed, 'v') ? $p : null;
+    }
+
+    private function writePrevious(array $record): void
+    {
+        File::ensureDirectoryExists($this->dir());
+        @file_put_contents($this->previousFile(), json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    }
+
+    /** Put the record of an earlier update back (or remove ours) when this run changed nothing that lasts. */
+    private function restorePrevious(?array $old): void
+    {
+        $old === null ? @unlink($this->previousFile()) : $this->writePrevious($old);
+    }
+
+    /** Why a rollback must not run now, or null. Checks the record, the tag and the version file at that tag. */
+    public function rollbackProblem(): ?string
+    {
+        $prev = $this->previous();
+        if ($prev === null) {
+            return 'There is no previous version recorded to roll back to.';
+        }
+        if ($prev['version'] === ltrim((string) config('signage.version'), 'v')) {
+            return 'The previous version is the one that is installed.';
+        }
+        $root = $this->gitRoot();
+        if ($root === null) {
+            return 'Rolling back needs a git checkout of the app.';
+        }
+        $tag = $prev['tag'];
+        $t = $this->git(['rev-parse', '--verify', '--quiet', 'refs/tags/'.$tag.'^{commit}'], $root, 15);
+        if ($t['code'] !== 0) {
+            return 'The release tag '.$tag.' does not exist in this checkout.';
+        }
+        $pre = $this->git(['rev-parse', '--show-prefix'], base_path(), 15);
+        $v = $this->git(['show', $tag.':'.($pre['code'] === 0 ? $pre['out'] : '').'VERSION'], $root, 15);
+        if ($v['code'] !== 0) {
+            return 'Release '.$tag.' has no version file, so it cannot be restored safely.';
+        }
+        if (trim($v['out']) !== ltrim($tag, 'v')) {
+            return 'Release '.$tag.' contains the version file "'.trim($v['out']).'" instead of "'.ltrim($tag, 'v').'", so it cannot be restored safely.';
+        }
+
+        return null;
     }
 
     /** Mark a step as started: the percent is what the earlier steps weigh. */
@@ -339,7 +473,7 @@ class Updater
      */
     public function isCurrentFailure(array $status, string $installed): bool
     {
-        if (! in_array($status['state'] ?? '', ['failed', 'rolled_back'], true) || empty($status['finished_at'])) {
+        if (! in_array($status['state'] ?? '', ['failed', 'rolled_back', 'cancelled'], true) || empty($status['finished_at'])) {
             return false;
         }
         $finished = \Illuminate\Support\Carbon::parse($status['finished_at']);
@@ -426,12 +560,26 @@ class Updater
     /** Start the update in the background (web button). Returns the maintenance bypass secret. */
     public function startInBackground(string $tag, bool $backup = true): string
     {
+        return $this->launch(['target' => $tag, 'from' => config('signage.version'), 'message' => 'Starting the update...', 'mode' => 'update'], ['--to='.$tag], $backup);
+    }
+
+    /** Start the rollback to the previous version in the background. Returns the maintenance bypass secret. */
+    public function startRollbackInBackground(): string
+    {
+        $prev = $this->previous();
+
+        return $this->launch(['target' => $prev['tag'] ?? null, 'from' => config('signage.version'), 'message' => 'Starting the rollback...', 'mode' => 'rollback'], ['--rollback'], true);
+    }
+
+    private function launch(array $status, array $args, bool $backup): string
+    {
         File::ensureDirectoryExists($this->dir());
         $secret = bin2hex(random_bytes(8));
         File::put($this->dir().'/update.log', '');
-        $this->freshStatus(['state' => 'starting', 'target' => $tag, 'from' => config('signage.version'), 'step' => 'Starting', 'step_index' => 0, 'percent' => 0, 'message' => 'Starting the update...', 'failed_step' => null, 'error' => null, 'secret' => $secret, 'started_at' => now()->toIso8601String(), 'finished_at' => null]);
+        @unlink($this->cancelFile());
+        $this->freshStatus(array_merge(['state' => 'starting', 'step' => 'Starting', 'step_index' => 0, 'percent' => 0, 'failed_step' => null, 'error' => null, 'backup' => null, 'cancelled' => false, 'secret' => $secret, 'started_at' => now()->toIso8601String(), 'finished_at' => null], $status));
         $php = (new PhpExecutableFinder)->find(false) ?: 'php';
-        $args = ['artisan', 'signage:update', '--to='.$tag, '--secret='.$secret, '--force-web'];
+        $args = array_merge(['artisan', 'signage:update'], $args, ['--secret='.$secret, '--force-web']);
         if (! $backup) {
             $args[] = '--no-backup';
         }
@@ -445,16 +593,33 @@ class Updater
         return $secret;
     }
 
-    /**
-     * Run the update synchronously. Returns true on success.
-     */
+    /** Run the update synchronously. Returns true on success. */
     public function run(string $tag, bool $force = false, bool $backup = true, ?string $secret = null): bool
+    {
+        return $this->execute($tag, $force, $backup, $secret, false);
+    }
+
+    /** Roll back to the version recorded before the last update, through the same pipeline as an update. */
+    public function runRollback(?string $secret = null): bool
+    {
+        return $this->execute((string) ($this->previous()['tag'] ?? ''), false, true, $secret, true);
+    }
+
+    private function execute(string $tag, bool $force, bool $backup, ?string $secret, bool $isRollback): bool
     {
         $secret ??= bin2hex(random_bytes(8));
         $from = (string) config('signage.version');
-        $this->freshStatus(['state' => 'running', 'target' => $tag, 'from' => $from, 'step' => 'Checking the server', 'step_index' => 1, 'percent' => 0, 'message' => 'Step 1 of '.count(self::STEPS).': Checking the server...', 'failed_step' => null, 'error' => null, 'secret' => $secret, 'started_at' => $this->status()['started_at'] ?? now()->toIso8601String(), 'finished_at' => null]);
-        $this->log('Update to '.$tag.' started (installed '.$from.')');
+        $noun = $isRollback ? 'Rollback' : 'Update';
+        $oldPrevious = $this->previous();
+        if (($this->status()['state'] ?? '') !== 'starting') {
+            @unlink($this->cancelFile()); // a cancel asked for while the run was still starting is kept
+        }
+        $this->freshStatus(['state' => 'running', 'mode' => $isRollback ? 'rollback' : 'update', 'target' => $tag, 'from' => $from, 'step' => 'Checking the server', 'step_index' => 1, 'percent' => 0, 'message' => 'Step 1 of '.count(self::STEPS).': Checking the server...', 'failed_step' => null, 'error' => null, 'backup' => null, 'cancelled' => false, 'secret' => $secret, 'started_at' => $this->status()['started_at'] ?? now()->toIso8601String(), 'finished_at' => null]);
+        $this->log($noun.' to '.$tag.' started (installed '.$from.')');
 
+        if ($isRollback && ($problem = $this->rollbackProblem())) {
+            return $this->fail($problem.' Nothing was changed.');
+        }
         if (! $this->isTag($tag)) {
             return $this->fail('"'.$tag.'" is not a release tag.');
         }
@@ -485,24 +650,41 @@ class Updater
             [$ok, $info] = $this->backupDatabase();
             $this->log($ok ? 'Backup: '.$info : 'Backup failed: '.$info);
             if (! $ok) {
-                return $this->fail('The database backup failed, so the update was stopped. '.$info);
+                return $this->fail('The database backup failed, so the '.strtolower($noun).' was stopped. '.$info);
             }
             $backupFile = $info;
+            if (is_file($info)) {
+                $this->setStatus(['backup' => 'storage/app/backups/'.basename($info)]);
+            }
+        }
+
+        // Remember what is installed now and the backup taken for it, so it can be rolled back to later.
+        if (! $isRollback) {
+            $this->writePrevious(['version' => ltrim($from, 'v'), 'tag' => 'v'.ltrim($from, 'v'), 'backup' => $backupFile && is_file($backupFile) ? $backupFile : null, 'migrated' => false, 'target' => $tag, 'recorded_at' => now()->toIso8601String()]);
         }
 
         $down = false;
+        $checkedOut = false;
+        $migrated = false;
         try {
+            $this->cancelPoint($isRollback);
             $this->begin('down');
             $this->artisan(['down', '--secret='.$secret, '--retry=60']);
             $down = true;
 
             if ($root) {
-                $this->begin('fetch');
-                $this->must($this->git(['fetch', '--tags', '--force', 'origin'], $root, 300), 'git fetch');
+                if (! $isRollback) {
+                    $this->begin('fetch');
+                    $this->must($this->git(['fetch', '--tags', '--force', 'origin'], $root, 300), 'git fetch');
+                }
+                $this->cancelPoint($isRollback); // after fetch, before checkout
                 $this->begin('checkout');
+                $checkedOut = true;
                 $this->must($this->git(['checkout', '--force', $tag], $root, 120), 'git checkout '.$tag);
             } else {
                 $this->begin('fetch');
+                $this->cancelPoint($isRollback);
+                $checkedOut = true;
                 $this->applyZipball($tag);
                 $this->begin('checkout');
             }
@@ -513,11 +695,29 @@ class Updater
                 throw new \RuntimeException($broken);
             }
 
+            $this->cancelPoint($isRollback); // before composer
             $this->begin('composer');
             $this->must($this->shell->run($this->composerCmd(['install', '--no-dev', '--optimize-autoloader', '--no-interaction']), base_path(), 900), 'composer install');
 
-            $this->begin('migrate');
-            $this->must($this->artisan(['migrate', '--force']), 'migrate');
+            if ($isRollback) {
+                // Only when the last update migrated the database is the backup taken before it needed.
+                if ($oldPrevious && $oldPrevious['migrated'] && $oldPrevious['backup'] && is_file($oldPrevious['backup'])) {
+                    if (! $this->restoreDatabase($oldPrevious['backup'])) {
+                        throw new \RuntimeException('The database could not be restored from '.basename($oldPrevious['backup']).'.');
+                    }
+                    $this->log('Database restored from '.basename($oldPrevious['backup']));
+                } else {
+                    $this->log('The last update did not change the database, so it was left as it is.');
+                }
+            } else {
+                $this->cancelPoint($isRollback); // before migrate
+                $this->begin('migrate');
+                $migrated = true;
+                if ($cur = $this->previous()) {
+                    $this->writePrevious(array_merge($cur, ['migrated' => true]));
+                }
+                $this->must($this->artisan(['migrate', '--force']), 'migrate');
+            }
 
             $this->begin('caches');
             $this->must($this->artisan(['optimize:clear']), 'optimize:clear');
@@ -529,14 +729,19 @@ class Updater
             $this->begin('up');
             $this->artisan(['up']);
             $down = false;
+        } catch (UpdateCancelled $e) {
+            return $this->finishCancelled($root, $prevRef, $backupFile, $checkedOut, $migrated, $down, $from, $oldPrevious);
         } catch (\Throwable $e) {
             $this->log('ERROR: '.$e->getMessage());
             $this->rollback($root, $prevRef, $backupFile);
             if ($down) {
                 $this->artisan(['up']);
             }
+            if (! $isRollback) {
+                $this->restorePrevious($oldPrevious);
+            }
 
-            return $this->fail($e->getMessage().' The previous version was restored.', 'rolled_back');
+            return $this->fail($e->getMessage().($isRollback ? ' The version that was installed before was restored.' : ' The previous version was restored.'), 'rolled_back');
         }
 
         // Best effort: fetch the player APK of this release with the new code. A failure only warns.
@@ -549,23 +754,69 @@ class Updater
         }
 
         $this->pruneBackups();
-        $this->log('Update finished. Now running '.$tag);
-        $this->setStatus(['state' => 'done', 'error' => null, 'failed_step' => null, 'step' => 'Finished', 'step_index' => count(self::STEPS), 'percent' => 100, 'message' => 'Updated to '.$tag, 'finished_at' => now()->toIso8601String()]);
+        $this->log($noun.' finished. Now running '.$tag);
+        $this->setStatus(['state' => 'done', 'error' => null, 'failed_step' => null, 'step' => 'Finished', 'step_index' => count(self::STEPS), 'percent' => 100, 'message' => ($isRollback ? 'Rolled back to ' : 'Updated to ').$tag, 'finished_at' => now()->toIso8601String()]);
 
         @file_put_contents($this->dir().'/last.json', json_encode(['from' => $from, 'target' => $tag, 'finished_at' => now()->toIso8601String()]));
+        if ($isRollback) {
+            @unlink($this->previousFile()); // the record has been used
+        }
 
         return true;
+    }
+
+    /** Throw at a safe point when the administrator asked to cancel. A rollback is never cancelled. */
+    private function cancelPoint(bool $isRollback): void
+    {
+        if (! $isRollback && $this->cancelRequested()) {
+            throw new UpdateCancelled('The update was cancelled.');
+        }
+    }
+
+    /**
+     * Finish a cancelled update. Before the checkout nothing was changed. After it, a backup is taken first, then the
+     * previous version is restored (and the database only when the migration had started).
+     */
+    private function finishCancelled(?string $root, ?string $prevRef, ?string $backupFile, bool $checkedOut, bool $migrated, bool $down, string $from, ?array $oldPrevious): bool
+    {
+        $this->log('Cancelled by the administrator.');
+        if (! $checkedOut) {
+            if ($down) {
+                $this->artisan(['up']);
+            }
+            @unlink($this->cancelFile());
+            $this->restorePrevious($oldPrevious);
+            $this->setStatus(['state' => 'cancelled', 'cancelled' => true, 'step' => 'Stopped', 'error' => null, 'failed_step' => null, 'message' => 'Cancelled. Nothing was changed.', 'finished_at' => now()->toIso8601String()]);
+
+            return false;
+        }
+
+        [$ok, $info] = $this->backupDatabase();
+        $this->log($ok ? 'Backup before rolling back: '.$info : 'Backup before rolling back failed: '.$info);
+        if ($ok && is_file($info)) {
+            $this->setStatus(['backup' => 'storage/app/backups/'.basename($info)]);
+        }
+        $this->rollback($root, $prevRef, $migrated ? $backupFile : null);
+        if ($down) {
+            $this->artisan(['up']);
+        }
+        @unlink($this->cancelFile());
+        $this->restorePrevious($oldPrevious);
+        $this->setStatus(['state' => 'rolled_back', 'cancelled' => true, 'step' => 'Stopped', 'error' => null, 'failed_step' => null, 'message' => 'Cancelled. Rolled back to v'.ltrim($from, 'v').'.', 'finished_at' => now()->toIso8601String()]);
+
+        return false;
     }
 
     private function fail(string $message, string $state = 'failed'): bool
     {
         $this->log($message);
         $cur = $this->status();
+        $noun = ($cur['mode'] ?? 'update') === 'rollback' ? 'rollback' : 'update';
         $step = ($cur['step'] ?? null) === 'Rolling back' ? ($cur['failed_step'] ?? null) : ($cur['step'] ?? null);
         if (in_array($step, self::TERMINAL_STEPS, true)) {
             $step = null;
         }
-        $this->setStatus(['state' => $state, 'error' => $message, 'failed_step' => $step, 'step' => 'Stopped', 'message' => $state === 'rolled_back' ? 'The update failed and the app was rolled back.' : 'The update stopped.', 'finished_at' => now()->toIso8601String()]);
+        $this->setStatus(['state' => $state, 'error' => $message, 'failed_step' => $step, 'step' => 'Stopped', 'message' => $state === 'rolled_back' ? 'The '.$noun.' failed and the app was rolled back.' : 'The '.$noun.' stopped.', 'finished_at' => now()->toIso8601String()]);
 
         return false;
     }
