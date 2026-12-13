@@ -159,6 +159,13 @@
     ['le-front', 'le-back', 'le-del'].forEach(function (i) { $(i).disabled = !custom; });
     document.querySelectorAll('[data-le-align]').forEach(function (b) { b.disabled = !custom; });
     $('le-dup').disabled = !custom || st.zones.length >= cfg.maxZones;
+
+    // Say why the box tools are off: preset boxes are fixed, so they cannot be moved, aligned, reordered, duplicated or deleted.
+    var why = readonly ? 'You can view this layout but not change it.' : (st.mode !== 'custom' ? 'Preset boxes are fixed. Switch to Custom layout to move, align or reorder boxes.' : '');
+    var note = $('le-fixed-note');
+    if (note) { note.textContent = why; note.hidden = why === ''; }
+    ['le-front', 'le-back', 'le-del', 'le-dup'].forEach(function (i) { var b = $(i); if (b.disabled && why) { b.title = why; } else if (b.disabled && i === 'le-dup') { b.title = 'The maximum number of boxes is reached.'; } else { b.removeAttribute('title'); } });
+    document.querySelectorAll('[data-le-align]').forEach(function (b) { if (b.disabled && why) { b.title = why; } else { b.removeAttribute('title'); } });
   }
 
   /* ---------- boxes and playlists table (the real assignment) ---------- */

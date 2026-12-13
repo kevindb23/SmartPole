@@ -94,4 +94,83 @@ class FlatStyleGuardTest extends TestCase
         }
         $this->assertMatchesRegularExpression('/\.btn\[disabled\][^{]*\{[^}]*background:\s*var\(--btn-off\)[^}]*opacity:\s*1/', $css);
     }
+
+    /** Rule: no bold text inside the body of a table. Only th headers may be bold. */
+    public function test_table_body_text_is_never_bold(): void
+    {
+        $css = preg_replace('#/\*.*?\*/#s', '', file_get_contents(public_path('css/app.css')));
+        preg_match_all('/([^{}]+)\{([^{}]*)\}/', $css, $rules, PREG_SET_ORDER);
+        $last = [];
+        foreach ($rules as $r) {
+            if (! preg_match('/font-weight\s*:\s*([^;}]+)/i', $r[2], $w)) {
+                continue;
+            }
+            foreach (explode(',', $r[1]) as $sel) {
+                $sel = trim($sel);
+                if (! preg_match('/(^|[\s>+~])(td|tbody)\b/', $sel) || preg_match('/(^|[\s>+~])(th|thead)\b/', $sel)) {
+                    continue;
+                }
+                $weight = strtolower(trim($w[1]));
+                $this->assertContains($weight, ['400', 'normal', 'inherit'], 'table body selector "'.$sel.'" sets font-weight '.$weight);
+                $last[$sel] = $weight;
+            }
+        }
+        $this->assertArrayHasKey('td *', $last, 'the catch-all rule that keeps everything in a table cell regular is missing');
+
+        // the weight the cascade gives to the things that sit inside cells (badges, buttons, links) must be regular as well
+        $this->assertSame('400', $last['tbody td .badge'] ?? null);
+        $this->assertSame('400', $last['tbody td .btn'] ?? null);
+
+        $bad = [];
+        $views = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(resource_path('views'), \FilesystemIterator::SKIP_DOTS));
+        foreach ($views as $f) {
+            if (! str_ends_with($f->getFilename(), '.blade.php') || str_contains(str_replace('\\', '/', $f->getPathname()), '/views/mail/')) {
+                continue; // e-mails are built with tables for layout, not data tables
+            }
+            preg_match_all('#<td\b[^>]*>.*?</td>#s', file_get_contents($f->getPathname()), $cells);
+            foreach ($cells[0] as $cell) {
+                if (preg_match('#<strong|<b[\s>]|<h[1-6][\s>]|font-weight\s*:\s*(500|600|700|800|900|bold|bolder)#i', $cell)) {
+                    $bad[] = basename($f->getPathname()).': '.substr(preg_replace('/\s+/', ' ', $cell), 0, 80);
+                }
+            }
+        }
+        $this->assertSame([], $bad, 'bold text inside a table cell');
+
+        foreach (glob(public_path('js/*.js')) as $js) {
+            $this->assertDoesNotMatchRegularExpression('/createElement\([\'"]td[\'"]\)[^;]*font-?[wW]eight/', file_get_contents($js), basename($js));
+        }
+    }
+
+    /** Rule: input fields keep a solid visible border, also when focused or active. */
+    public function test_input_fields_never_lose_their_border(): void
+    {
+        $css = preg_replace('#/\*.*?\*/#s', '', file_get_contents(public_path('css/app.css')));
+        preg_match_all('/([^{}]+)\{([^{}]*)\}/', $css, $rules, PREG_SET_ORDER);
+        $field = '/(^|[\s>+~,])(input\[type=(text|email|password|url|number|date|time|search)\]|select|textarea)(:[\w-]+)*\s*$/';
+        $final = [];
+        foreach ($rules as $r) {
+            foreach (explode(',', $r[1]) as $sel) {
+                $sel = trim($sel);
+                if (! preg_match($field, $sel)) {
+                    continue;
+                }
+                $focus = (bool) preg_match('/:(focus|focus-visible|active|focus-within)/', $sel);
+                if (preg_match('/(^|;|\s)border(-top|-right|-bottom|-left)?(-color|-style|-width)?\s*:\s*([^;]+)/i', $r[2], $m)) {
+                    $v = strtolower(trim($m[4]));
+                    $this->assertDoesNotMatchRegularExpression('/^(none|0|0px|transparent|hidden)\b/', $v, 'input rule "'.$sel.'" removes or hides the border: '.$m[0]);
+                    $this->assertStringNotContainsString('transparent', $v, 'input rule "'.$sel.'" makes the border transparent');
+                    $this->assertDoesNotMatchRegularExpression('/rgba\(/', $v, 'input border must be a solid colour: '.$sel);
+                }
+                if ($focus && ! preg_match('/(^|;|\s)border\s*:\s*1px solid /i', $r[2]) && str_contains($sel, 'input[type=text]')) {
+                    $this->fail('the focus rule "'.$sel.'" must restate a 1px solid border');
+                }
+                if (! str_contains($sel, ':disabled') && preg_match('/^(input\\[|select|textarea)/', $sel)) {
+                    $final[$focus ? 'focus' : 'rest'] = $r[2];
+                }
+            }
+        }
+        $this->assertStringContainsString('1px solid var(--input-border-focus)', $final['focus'] ?? '');
+        $this->assertStringContainsString('1px solid var(--input-border)', $final['rest'] ?? '');
+        $this->assertStringNotContainsString('rgba', strtolower(($final['focus'] ?? '').($final['rest'] ?? '')), 'no transparent borders or shadows on inputs');
+    }
 }

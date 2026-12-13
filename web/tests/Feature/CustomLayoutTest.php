@@ -193,6 +193,18 @@ class CustomLayoutTest extends FeatureTestCase
         $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'status']))->assertDontSee('layout-editor.js', false);
     }
 
+    public function test_selected_box_panel_explains_why_the_tools_are_off_in_preset_mode(): void
+    {
+        $s = $this->scenario();
+        $html = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk()->getContent();
+        $this->assertStringContainsString('id="le-fixed-note"', $html);
+        $js = file_get_contents(public_path('js/layout-editor.js'));
+        $this->assertStringContainsString('Preset boxes are fixed. Switch to Custom layout to move, align or reorder boxes.', $js);
+        $this->assertStringContainsString("b.title = why", $js, 'each disabled tool shows the reason on hover');
+        // behaviour is unchanged: the tools are still disabled unless the layout is custom and editable
+        $this->assertStringContainsString("['le-front', 'le-back', 'le-del'].forEach(function (i) { \$(i).disabled = !custom; });", $js);
+    }
+
     public function test_editor_has_the_boxes_table_and_a_preview_only_playlist_panel(): void
     {
         $s = $this->scenario();

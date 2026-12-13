@@ -32,6 +32,10 @@
   --s1: 8px; --s2: 14px; --s3: 22px; --s4: 29px;
   --font: 'Poppins', system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --side-w: 240px;
+  --input-border: #d3d9dc;
+  --input-border-focus: #0b6a5e;
+  /* Page background texture: fine, low-contrast grain on the page only (panels, header and sidebar stay solid). Set to none to turn it off. */
+  --texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .26 0 0 0 0 .25 .16 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 * { box-sizing: border-box; }
 html { font-size: 16px; }
@@ -63,8 +67,6 @@ code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
 .actions { display: flex; gap: var(--s1); flex-wrap: wrap; align-items: center; }
 .crumbs { font-size: 15px; color: var(--muted); margin-bottom: var(--s1); }
 .crumbs a { color: var(--muted); }
-
-}
 
 /* Surfaces */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--s3); margin-bottom: var(--s2); }
@@ -317,7 +319,6 @@ dialog { border: 0; border-radius: var(--radius-lg); }
 
 /* Inputs */
 input[type=text], input[type=email], input[type=password], input[type=url], input[type=number], input[type=date], input[type=time], input[type=search], select, textarea { border: 1px solid #8d969b; border-radius: var(--radius); background: #fff; }
-input[type=text]:focus, input[type=email]:focus, input[type=password]:focus, input[type=url]:focus, input[type=number]:focus, input[type=date]:focus, input[type=time]:focus, input[type=search]:focus, select:focus, textarea:focus { outline: 0; border-color: var(--ink); }
 .weekdays span { border: 1px solid #8d969b; border-radius: var(--radius); }
 .layout-opt { border: 0; background: #e6ebea; }
 .layout-opt:has(input:checked) { border: 0; outline: 0; background: #b9d6d0; }
@@ -387,8 +388,6 @@ html.nav-collapsed .sidebar { display: none; }
 /* ---- Soft neutral shadow replaces the removed borders ---- */
 .panel, .stat, .guest .box, .sticky-bar, dialog, .alert, .status-line { box-shadow: var(--shadow); }
 .table-wrap, .panel.flush { box-shadow: var(--shadow); }
-input[type=text], input[type=email], input[type=password], input[type=url], input[type=number], input[type=date], input[type=time], input[type=search], select, textarea { border: 0; box-shadow: var(--shadow); }
-input[type=text]:focus, input[type=email]:focus, input[type=password]:focus, input[type=url]:focus, input[type=number]:focus, input[type=date]:focus, input[type=time]:focus, input[type=search]:focus, select:focus, textarea:focus { border: 0; box-shadow: var(--shadow-focus); }
 .weekdays span { border: 0; box-shadow: var(--shadow); }
 .layout-opt { box-shadow: var(--shadow); }
 
@@ -500,7 +499,6 @@ dialog .dlg-body { padding: var(--panel-pad); }
 
 /* ---- Weights: table cells are regular, only headers are bold; buttons are at most 500 ---- */
 tbody td, tbody td a, tbody td strong, tbody td b, tbody td label, tbody td span, tbody td .name-cell { font-weight: 400; }
-tbody td .badge, tbody td .btn { font-weight: 500; }
 .btn, .btn:hover, .btn:active, .btn[disabled], .btn.secondary, .btn.danger, .btn.warning, .btn.small, label.btn, .link-btn { font-weight: 500; }
 .topbar-toggle, .topbar-link, .account-list a, .account-list button { font-weight: 400; }
 .tabs a, .tabs a[aria-current="page"] { font-weight: 500; }
@@ -684,3 +682,101 @@ dialog.me-dlg .dlg-body { max-height: calc(100vh - 170px); }
 .me-zone tr.me-off td.actions-col { color: inherit; }
 .me-zone td.actions-col .actions { flex-wrap: nowrap; gap: 4px; }
 .me-warn { margin: 8px 0 0; color: var(--text); font-weight: 500; }
+
+/* ---- Page texture ---- */
+body { background-image: var(--texture); background-repeat: repeat; }
+
+/* ---- Tables: tidy spacing, and never bold text in the body of a table (only th headers are bold) ---- */
+th, td { padding: 10px 14px; }
+table.compact th, table.compact td { padding: 8px 10px; }
+thead th { letter-spacing: 0; }
+tbody tr:hover { background: #f4f7f6; }
+tbody tr:last-child td { border-bottom: 0; }
+td.actions-col { padding-left: 8px; }
+td .badge { vertical-align: middle; }
+.page-head { align-items: center; margin-bottom: var(--s2); }
+.page-head h1 { margin-bottom: 0; }
+td, td *, tbody, tbody * { font-weight: 400; }
+tbody td .badge, tbody td .btn, tbody td .btn.small, tbody td .btn.secondary, tbody td .btn.danger, tbody td .btn.warning, tbody td .le-name, tbody td .txt-ok, tbody td .txt-bad, tbody td .txt-warn, tbody td .txt-info { font-weight: 400; }
+
+/* ---- Rounder table containers and badges (subtle) ---- */
+.panel.flush, .table-wrap { border-radius: var(--radius-lg); }
+.table-wrap { overflow-x: auto; }
+.badge { border-radius: var(--radius); }
+.avatar, .account-btn .avatar { border-radius: var(--radius); border: 0; box-shadow: none; }
+
+/* ---- Input fields: a clear solid 1px border, no shadow or glow ---- */
+input[type=text], input[type=email], input[type=password], input[type=url], input[type=number], input[type=date], input[type=time], input[type=search], select, textarea { border: 1px solid var(--input-border); box-shadow: none; background: #fff; }
+input[type=text]:focus, input[type=email]:focus, input[type=password]:focus, input[type=url]:focus, input[type=number]:focus, input[type=date]:focus, input[type=time]:focus, input[type=search]:focus, select:focus, textarea:focus { outline: 0; border: 1px solid var(--input-border-focus); box-shadow: none; }
+input[type=text]:disabled, input[type=email]:disabled, input[type=password]:disabled, input[type=url]:disabled, input[type=number]:disabled, input[type=date]:disabled, input[type=time]:disabled, input[type=search]:disabled, select:disabled, textarea:disabled { border-color: var(--line); }
+
+/* ---- Broadcast content tab: neat, aligned layout ---- */
+html { scroll-padding-top: calc(var(--topbar-h) + 16px); }
+.main { padding-bottom: 64px; }
+.main .panel { scroll-margin-top: calc(var(--topbar-h) + 16px); }
+
+/* Video and audio: every box table has the same columns and a fixed, right-aligned action column */
+.me-zone { margin-bottom: var(--s3); }
+.me-zone:last-of-type { margin-bottom: var(--panel-gap); }
+.me-zone h3 { margin: 0 0 var(--s1); }
+.me-zone .table-wrap { border: 1px solid var(--line-soft); }
+.me-zone table { table-layout: fixed; width: 100%; min-width: 760px; }
+.me-zone th:nth-child(1) { width: 27%; }
+.me-zone th:nth-child(2) { width: 15%; }
+.me-zone th:nth-child(3) { width: 9%; }
+.me-zone th:nth-child(4) { width: auto; }
+.me-zone th:nth-child(5) { width: 232px; }
+.me-zone td { vertical-align: middle; overflow-wrap: anywhere; }
+.me-zone td.actions-col { width: 232px; padding-right: 14px; }
+.me-zone td.actions-col .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: nowrap; }
+.me-zone td.actions-col .btn { min-width: 100px; justify-content: center; }
+.me-zone td .me-removed { margin-left: 8px; vertical-align: middle; }
+.me-zone .me-warn { margin: 10px 0 0; }
+
+/* the audio row of a box: one tidy line, same label spacing and input heights */
+.me-audio { margin-bottom: var(--s2); }
+.me-audio-grid { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; }
+.me-audio-grid .field { margin: 0; }
+.me-audio-grid .field label { margin-bottom: 4px; }
+.me-audio-grid select, .me-audio-grid input[type=number] { height: 32px; }
+.me-audio-grid .le-check { min-height: 32px; align-items: center; }
+
+/* consistent panel rhythm and save buttons at the bottom of their panels */
+.panel > p.muted:first-of-type { margin-top: 0; }
+.panel .form-actions, .panel .le-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: var(--panel-gap) 0 0; padding: 0; }
+.panel h2 + .muted { margin-bottom: var(--s2); }
+
+/* ---- Layout editor: the Selected box panel ---- */
+#le-inspector .field { margin: 0 0 12px; }
+#le-inspector .field label { margin-bottom: 4px; }
+#le-inspector .le-xywh { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+#le-inspector .le-xywh .field { margin: 0; }
+#le-inspector .le-xywh input { width: 100%; height: 32px; padding: 0 8px; }
+#le-inspector .le-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+#le-inspector .le-row .field { display: flex; align-items: center; gap: 8px; margin: 0; flex: 1 1 auto; justify-content: flex-end; }
+#le-inspector .le-row .field label { margin: 0; }
+#le-inspector .le-row .field select { width: auto; min-width: 120px; height: 32px; }
+#le-inspector .seg { flex: none; }
+#le-inspector .seg-btn { min-width: 52px; height: 32px; min-height: 32px; justify-content: center; }
+#le-inspector .le-tools { display: grid; gap: 8px; margin: 0 0 12px; }
+#le-inspector .le-tools .btn { width: 100%; justify-content: center; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
+#le-inspector .le-tools[aria-label="Align"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#le-inspector .le-tools[aria-label="Align"] [data-le-align="center"] { grid-column: 1 / -1; }
+#le-inspector .le-tools:not([aria-label]) { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+#le-inspector .le-check { display: flex; margin: 0 0 4px; }
+
+/* ---- Secondary buttons: deeper slate for strong white text (about 9.6:1), a clear flat hover, and a readable disabled state ---- */
+.btn.secondary { --btn-bg: #3f4854; --btn-hover: #2f3741; --btn-press: #232a32; --btn-fg: #fff; --btn-off: #e1e5e8; --btn-off-fg: #5a636a; }
+#le-inspector .btn, #le-inspector .btn.small { font-weight: 400; min-height: 32px; }
+#le-inspector .btn .btn-icon { width: 16px; height: 16px; }
+#le-inspector .le-note { margin: 0 0 12px; font-size: 14px; }
+#le-inspector .btn[disabled] { cursor: not-allowed; }
+
+/* ---- Layout editor: the bottom action row (Small screens, Undo, Redo, Save layout) ---- */
+#layout-editor .le-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 16px 0 0; }
+#layout-editor .le-actions .field { display: flex; flex-direction: column; gap: 4px; margin: 0 8px 0 0; min-width: 0; }
+#layout-editor .le-actions .field label { margin: 0; line-height: 1.2; }
+#layout-editor .le-actions select { height: 32px; min-width: 220px; max-width: 100%; font-size: 14px; border-radius: var(--radius); }
+#layout-editor .le-actions .btn { height: 32px; min-height: 32px; padding: 0 12px; font-size: 14px; font-weight: 400; border-radius: var(--radius); }
+#layout-editor .le-actions .le-msg { min-height: 32px; font-size: 14px; border-radius: var(--radius); }
+@media (max-width: 560px) { #layout-editor .le-actions .field { flex: 1 1 100%; margin-right: 0; } #layout-editor .le-actions select { width: 100%; } }

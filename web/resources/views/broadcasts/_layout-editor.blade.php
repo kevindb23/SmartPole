@@ -36,6 +36,7 @@
       </div>
       <div class="le-group" id="le-inspector" hidden>
         <h3>Selected box</h3>
+        <p class="muted le-note" id="le-fixed-note" hidden></p>
         <div class="field"><label for="le-name">Name</label><input id="le-name" type="text" maxlength="40"></div>
         <div class="le-xywh">
           <div class="field"><label for="le-x">X</label><input id="le-x" type="number" step="0.1"></div>
