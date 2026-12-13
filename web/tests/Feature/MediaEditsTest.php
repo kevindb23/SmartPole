@@ -166,7 +166,7 @@ class MediaEditsTest extends FeatureTestCase
         $d = $page->viewData('mediaEditor');
         $this->assertSame([$song->id], array_column($d['audios'], 'id'));
         $this->assertSame('video', $d['zones'][0]['items'][0]['kind']);
-        $this->assertSame(1, count($d['zones'][0]['items']), 'only video and audio files can be edited, not the url item');
+        $this->assertSame(['video', 'url'], array_column($d['zones'][0]['items'], 'kind'), 'every item is listed so it can be removed; only video and audio get an Edit button');
         $this->assertSame(route('broadcasts.media-edits', $s['b']), $d['saveUrl']);
         $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'status']))->assertOk()->assertDontSee('id="media-editor"', false);
     }
@@ -295,5 +295,34 @@ class MediaEditsTest extends FeatureTestCase
         $r = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk();
         $r->assertSee('"others"', false);
         $this->assertStringContainsString("'Restore'", file_get_contents(public_path('js/media-editor.js')));
+    }
+
+    public function test_pictures_pages_and_widgets_can_be_removed_from_a_box_too(): void
+    {
+        $s = $this->scenario();
+        $vid = $this->videoTrackId($s);
+        $poster = $s['pl']->tracks()->where('source', 'url')->value('id');
+
+        // the panel lists them, with their kind
+        $page = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk();
+        $page->assertSee('"kind":"url"', false)->assertSee('"name":"Poster"', false);
+
+        // only removal is kept for them, even if more is sent
+        $this->save($s, ['0' => ['items' => [(string) $poster => ['removed' => true, 'muted' => true, 'volume' => 10, 'clips' => [['start' => 0, 'end' => 5]]]]]])->assertOk();
+        $stored = $s['b']->fresh()->media_edits['zones']['0']['items'][(string) $poster];
+        $this->assertTrue($stored['removed']);
+        $this->assertFalse($stored['muted']);
+        $this->assertSame([], $stored['clips']);
+        $ids = array_column($this->zone0($this->manifest($s))['loopback'][0]['tracks'], 'id');
+        $this->assertNotContains($poster, $ids);
+        $this->assertContains($vid, $ids, 'the video is still played');
+
+        // everything removed: saved, and the box has an empty playlist
+        $this->save($s, ['0' => ['items' => [(string) $poster => ['removed' => true], (string) $vid => ['removed' => true]]]])->assertOk();
+        $this->assertSame([], array_column($this->zone0($this->manifest($s))['loopback'][0]['tracks'], 'id'));
+
+        // restore the page
+        $this->save($s, ['0' => ['items' => [(string) $vid => ['removed' => true]]]])->assertOk();
+        $this->assertSame([$poster], array_column($this->zone0($this->manifest($s))['loopback'][0]['tracks'], 'id'));
     }
 }

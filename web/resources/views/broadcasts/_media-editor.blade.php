@@ -1,7 +1,7 @@
 {{-- Video and audio editing per box. Non-destructive: saved as an edit list with the broadcast. Built by public/js/media-editor.js from the JSON below. --}}
 <section class="panel" id="media-editor" data-save-url="{{ route('broadcasts.media-edits', $broadcast) }}" @if(! $manage) data-readonly="1" @endif>
   <h2>Video and audio</h2>
-  <p class="muted">Mute, trim, split, join, speed and fade the videos in each box, and add one audio track per box. The original files are never changed.</p>
+  <p class="muted">Mute, trim, split, join, speed and fade the videos in each box, and add one audio track per box. Remove any item from a box without changing its playlist. The original files are never changed.</p>
   <script type="application/json" id="me-config">@json($mediaEditor)</script>
   <div id="me-zones"></div>
   <div class="le-actions">

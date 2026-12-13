@@ -76,6 +76,8 @@
     }).map(function (z) { return z.name; });
   }
 
+  var KINDS = { video: 'Video', audio: 'Audio', picture: 'Picture', url: 'Web page', widget: 'Widget' };
+
   /* ---------- the boxes ---------- */
   function render() {
     zonesEl.textContent = '';
@@ -93,19 +95,22 @@
         z.items.forEach(function (it) {
           var e = itemEdit(key, it.id);
           var off = !!(e && e.removed);
-          var btn = el('button', { type: 'button', class: 'btn secondary small', 'data-edit': it.id }, [icon(ICON.pencil), readonly ? 'View' : 'Edit']);
-          btn.addEventListener('click', function () { openDialog(key, it); });
-          var acts = [btn];
+          var acts = [];
+          if (it.kind === 'video' || it.kind === 'audio') {
+            var btn = el('button', { type: 'button', class: 'btn secondary small', 'data-edit': it.id }, [icon(ICON.pencil), readonly ? 'View' : 'Edit']);
+            btn.addEventListener('click', function () { openDialog(key, it); });
+            acts.push(btn);
+          }
           if (!readonly) {
             var rm = el('button', { type: 'button', class: 'btn secondary small', 'data-remove': it.id }, [icon(off ? ICON.refresh : ICON.trash), off ? 'Restore' : 'Remove']);
             rm.addEventListener('click', function () { setRemoved(key, it.id, !off); });
             acts.push(rm);
           }
           var nameCell = el('td', {}, [it.name, off ? el('span', { class: 'badge neutral me-removed', text: 'Removed' }) : null]);
-          tb.appendChild(el('tr', { class: off ? 'me-off' : '' }, [nameCell, el('td', { text: it.playlist }), el('td', { text: it.kind === 'video' ? 'Video' : 'Audio' }), el('td', { class: 'me-sum', text: summary(e) }), el('td', { class: 'actions-col' }, [el('div', { class: 'actions' }, acts)])]));
+          tb.appendChild(el('tr', { class: off ? 'me-off' : '' }, [nameCell, el('td', { text: it.playlist }), el('td', { text: KINDS[it.kind] || it.kind }), el('td', { class: 'me-sum', text: summary(e) }), el('td', { class: 'actions-col' }, [el('div', { class: 'actions' }, acts)])]));
         });
         box.appendChild(el('div', { class: 'table-wrap' }, [el('table', {}, [el('thead', {}, [el('tr', {}, [el('th', { text: 'Item' }), el('th', { text: 'Playlist' }), el('th', { text: 'Type' }), el('th', { text: 'Edits' }), el('th', { class: 'actions-col' })])]), tb])]));
-        if (empty) { box.appendChild(el('p', { class: 'me-warn', role: 'status', text: 'Warning: every video and audio file of this box is removed, so this box will play nothing.' })); }
+        if (empty) { box.appendChild(el('p', { class: 'me-warn', role: 'status', text: 'Warning: every item of this box is removed, so this box will play nothing.' })); }
       }
       zonesEl.appendChild(box);
     });
@@ -409,7 +414,7 @@
           if (r.ok) {
             dirty = false;
             var empties = emptyBoxes();
-            say((r.j.message || 'Saved.') + (empties.length ? ' Warning: ' + empties.join(', ') + (empties.length === 1 ? ' will' : ' will') + ' play nothing because all its videos are removed.' : ''), empties.length > 0);
+            say((r.j.message || 'Saved.') + (empties.length ? ' Warning: ' + empties.join(', ') + (empties.length === 1 ? ' will' : ' will') + ' play nothing because all its items are removed.' : ''), empties.length > 0);
           } else { say((r.j && r.j.message) || 'Could not save.', true); }
         })
         .catch(function () { saveBtn.disabled = false; say('Could not save. Check the connection.', true); });

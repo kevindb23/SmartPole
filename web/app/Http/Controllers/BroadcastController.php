@@ -359,10 +359,12 @@ class BroadcastController extends Controller
         $keys = collect(app(ManifestBuilder::class)->zoneDefs($broadcast))->mapWithKeys(fn ($d) => [(string) Broadcast::zoneKey($d['id'], $custom) => $d['id']]);
         // tracks that can be edited: video and audio files in the playlists of each box
         $tracks = [];
-        foreach ($broadcast->zonePlaylists()->with('tracks.file')->get() as $p) {
+        foreach ($broadcast->zonePlaylists()->with('tracks.file', 'tracks.app')->get() as $p) {
             foreach ($p->tracks as $t) {
-                if ($t->source === 'file' && $t->file && in_array($t->file->kind, ['video', 'audio'], true)) {
-                    $tracks[(string) $p->pivot->zone][(string) $t->id] = $t->file->kind;
+                // every track can be removed from a box; only video and audio have more edits
+                $kind = $this->mediaItemKind($t);
+                if ($kind !== null) {
+                    $tracks[(string) $p->pivot->zone][(string) $t->id] = $kind;
                 }
             }
         }
@@ -389,6 +391,9 @@ class BroadcastController extends Controller
                 }
                 if ($tracks[(string) $key][(string) $tid] !== 'video') {
                     $e['clips'] = [];
+                }
+                if (! in_array($tracks[(string) $key][(string) $tid], ['video', 'audio'], true)) {
+                    $e = MediaEdits::item(['removed' => $e['removed']]); // pictures, pages and widgets: only removal
                 }
                 foreach ($e['clips'] as $c) {
                     if ($c['file_id'] !== null) {
@@ -422,37 +427,44 @@ class BroadcastController extends Controller
         return response()->json(['saved' => true, 'message' => 'Video and audio edits saved.', 'version' => (int) $broadcast->fresh()->version]);
     }
 
+    /** The kind of a track as the editor knows it: video, audio, picture, url or widget. Null when the track has nothing to play. */
+    private function mediaItemKind(\App\Models\PlaylistTrack $t): ?string
+    {
+        if ($t->source === 'file') {
+            return $t->file ? ($t->file->kind === 'image' ? 'picture' : $t->file->kind) : null;
+        }
+        if ($t->source === 'url') {
+            return 'url';
+        }
+
+        return $t->app ? 'widget' : null;
+    }
+
     /** What the video and audio editor shows: boxes, their video and audio items, the library, and the saved edits. */
     private function mediaEditorData(Broadcast $broadcast): array
     {
         $custom = $broadcast->layout_mode === 'custom';
         $defs = app(ManifestBuilder::class)->zoneDefs($broadcast);
-        $by = $broadcast->zonePlaylists()->with('tracks.file')->get()->groupBy(fn ($p) => $p->pivot->zone);
+        $by = $broadcast->zonePlaylists()->with('tracks.file', 'tracks.app')->get()->groupBy(fn ($p) => $p->pivot->zone);
         $zones = [];
         foreach ($defs as $d) {
             $key = Broadcast::zoneKey($d['id'], $custom);
             $items = [];
             foreach ($by->get($key, collect()) as $p) {
                 foreach ($p->tracks as $t) {
-                    if ($t->source === 'file' && $t->file && in_array($t->file->kind, ['video', 'audio'], true)) {
+                    $kind = $this->mediaItemKind($t);
+                    if ($kind === 'video' || $kind === 'audio') {
                         $items[] = [
-                            'id' => $t->id, 'name' => $t->name ?: $t->file->name, 'playlist' => $p->name, 'kind' => $t->file->kind,
+                            'id' => $t->id, 'name' => $t->name ?: $t->file->name, 'playlist' => $p->name, 'kind' => $kind,
                             'file_id' => $t->file->id, 'duration' => $t->file->duration_sec ? (float) $t->file->duration_sec : null,
                             'src' => route('files.preview', $t->file->id),
                         ];
+                    } elseif ($kind !== null) {
+                        $items[] = ['id' => $t->id, 'name' => $t->name ?: ($t->file?->name ?? $t->url ?? $t->app?->name ?? 'Item'), 'playlist' => $p->name, 'kind' => $kind];
                     }
                 }
             }
-            // playable tracks the editor cannot list (pictures, web pages, widgets): they keep playing when every video is removed
-            $others = 0;
-            foreach ($by->get($key, collect()) as $p) {
-                foreach ($p->tracks as $t) {
-                    if (! ($t->source === 'file' && $t->file && in_array($t->file->kind, ['video', 'audio'], true))) {
-                        $others++;
-                    }
-                }
-            }
-            $zones[] = ['key' => $key, 'name' => $d['name'], 'items' => $items, 'others' => $others];
+            $zones[] = ['key' => $key, 'name' => $d['name'], 'items' => $items, 'others' => 0];
         }
         $lib = fn (string $kind) => \App\Models\MediaFile::where('account_id', $broadcast->account_id)->where('kind', $kind)->orderBy('name')->limit(300)->get()
             ->map(fn ($f) => ['id' => $f->id, 'name' => $f->name, 'duration' => $f->duration_sec ? (float) $f->duration_sec : null, 'src' => route('files.preview', $f->id)])->values()->all();
