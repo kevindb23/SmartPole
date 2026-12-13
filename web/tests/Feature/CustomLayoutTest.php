@@ -223,6 +223,155 @@ class CustomLayoutTest extends FeatureTestCase
         $this->assertStringNotContainsString('addContent', $js);
     }
 
+    private function zoneRows(Broadcast $b): array
+    {
+        return DB::table('broadcast_zone_playlists')->where('broadcast_id', $b->id)->orderBy('zone')->orderBy('position')->get(['zone', 'playlist_id'])->map(fn ($r) => [$r->zone, $r->playlist_id])->all();
+    }
+
+    private function manifestZones(array $s): array
+    {
+        return $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->assertOk()->json('broadcast.zones');
+    }
+
+    public function test_single_box_with_id_zero_keeps_loopback_and_advertising_in_the_manifest(): void
+    {
+        $s = $this->scenario();
+        $ad = $this->playlist($s['owner'], 'advertising', ['name' => 'Promo']);
+        $this->urlTrack($ad, ['name' => 'Offer', 'interval_min' => 5]);
+        $s['b']->update(['status' => 'playing', 'version' => 1]);
+        // the exact browser payload for one full-height box with manual alignment
+        $this->save($s, [
+            'reference_width' => 1920, 'reference_height' => 1080,
+            'layout_mode' => 'custom', 'screen_preset' => 'custom', 'screen_width' => 400, 'screen_height' => 900,
+            'focus_mode' => 'none', 'focus_zone' => null,
+            'zones' => [[
+                'id' => 0, 'name' => 'Box 1', 'x' => 35.115, 'y' => 0, 'w' => 29.77, 'h' => 100, 'z' => 0, 'fit' => 'contain',
+                'loopback' => [$s['pl']->id], 'advertising' => [$ad->id],
+                'align' => ['enabled' => true, 'zoom' => 1, 'cx' => 61.016, 'cy' => 50],
+            ]],
+        ])->assertOk();
+
+        $this->assertSame([[0, $s['pl']->id], [Broadcast::CUSTOM_ZONE_OFFSET, $s['pl']->id], [Broadcast::CUSTOM_ZONE_OFFSET, $ad->id]], $this->zoneRows($s['b']));
+        $z = $this->manifestZones($s);
+        $this->assertCount(1, $z);
+        $this->assertSame($s['pl']->id, $z[0]['loopback'][0]['id']);
+        $this->assertCount(2, $z[0]['loopback'][0]['tracks']);
+        $this->assertSame($ad->id, $z[0]['advertising'][0]['id']);
+        $this->assertSame(['enabled' => true, 'zoom' => 1, 'cx' => 61.016, 'cy' => 50], $z[0]['align']);
+    }
+
+    public function test_non_contiguous_box_ids_each_get_their_own_playlists(): void
+    {
+        $s = $this->scenario();
+        $a = $this->playlist($s['owner'], 'loopback', ['name' => 'A']);
+        $this->urlTrack($a, ['name' => 'A1']);
+        $b = $this->playlist($s['owner'], 'loopback', ['name' => 'B']);
+        $this->urlTrack($b, ['name' => 'B1']);
+        $s['b']->update(['status' => 'playing', 'version' => 1]);
+        $p = $this->payload(['zones' => [
+            ['id' => 2, 'name' => 'Two', 'x' => 0, 'y' => 0, 'w' => 50, 'h' => 100, 'z' => 0, 'loopback' => [$a->id]],
+            ['id' => 7, 'name' => 'Seven', 'x' => 50, 'y' => 0, 'w' => 50, 'h' => 100, 'z' => 1, 'loopback' => [$b->id, $s['pl']->id]],
+            ['id' => 0, 'name' => 'Zero', 'x' => 0, 'y' => 0, 'w' => 20, 'h' => 20, 'z' => 2],
+        ]]);
+        $this->save($s, $p)->assertOk();
+        $z = collect($this->manifestZones($s))->keyBy('index');
+        $this->assertSame([$a->id], collect($z[2]['loopback'])->pluck('id')->all());
+        $this->assertSame([$b->id, $s['pl']->id], collect($z[7]['loopback'])->pluck('id')->all());
+        $this->assertSame([], $z[0]['loopback']);
+    }
+
+    public function test_preset_to_custom_switch_ignores_stale_preset_rows_and_resave_replaces_assignments(): void
+    {
+        $s = $this->scenario();   // the broadcast starts as a preset with the loop playlist in zone 0
+        $s['b']->update(['status' => 'playing', 'version' => 1]);
+        $this->assertSame([[0, $s['pl']->id]], $this->zoneRows($s['b']));
+        $other = $this->playlist($s['owner'], 'loopback', ['name' => 'Other']);
+        $this->urlTrack($other, ['name' => 'O1']);
+
+        $p = $this->payload(['zones' => [['id' => 0, 'name' => 'Box 1', 'x' => 0, 'y' => 0, 'w' => 100, 'h' => 100, 'z' => 0, 'loopback' => [$other->id]]]]);
+        $this->save($s, $p)->assertOk();
+        $this->assertSame([$other->id], collect($this->manifestZones($s)[0]['loopback'])->pluck('id')->all());
+        $before = $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->json('version');
+
+        // saving the same thing again replaces, never duplicates
+        $this->save($s, $p)->assertOk();
+        $this->assertSame([[0, $s['pl']->id], [Broadcast::CUSTOM_ZONE_OFFSET, $other->id]], $this->zoneRows($s['b']));
+        $this->assertSame($before, $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->json('version'));
+
+        // changing the assignment changes the manifest version, so devices refetch
+        $p['zones'][0]['loopback'] = [$s['pl']->id];
+        $this->save($s, $p)->assertOk();
+        $this->assertNotSame($before, $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->json('version'));
+
+        // the page shows the saved playlist in the table data
+        $html = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk()->getContent();
+        $this->assertStringContainsString('"loopback":['.$s['pl']->id.']', $html);
+    }
+
+    public function test_choosing_a_playlist_in_the_table_assigns_it_and_saving_warns_about_empty_boxes(): void
+    {
+        $js = file_get_contents(public_path('js/layout-editor.js'));
+        $this->assertMatchesRegularExpression("/sel\\.addEventListener\\('change'.*?setAssigned\\(z, p\\.kind/s", $js);
+        $this->assertStringContainsString('No playlist in: ', $js);
+        $this->assertStringContainsString('Preview only. Choose the playlist in the table to play it.', $js);
+    }
+
+    public function test_switching_alignment_on_without_dragging_saves_enabled_with_defaults_and_reaches_the_player(): void
+    {
+        $s = $this->scenario();
+        $s['b']->update(['status' => 'playing', 'version' => 1]);
+        // browser payload: one centred box, alignment switched on and never touched
+        $payload = [
+            'reference_width' => 1920, 'reference_height' => 1080, 'layout_mode' => 'custom', 'screen_preset' => 'custom',
+            'screen_width' => 400, 'screen_height' => 900, 'focus_mode' => 'none', 'focus_zone' => null,
+            'zones' => [['id' => 0, 'name' => 'Box 1', 'x' => 36.5, 'y' => 0, 'w' => 27, 'h' => 100, 'z' => 0, 'fit' => 'contain',
+                'loopback' => [$s['pl']->id], 'advertising' => [], 'align' => ['enabled' => true, 'zoom' => 1, 'cx' => 50, 'cy' => 50]]],
+        ];
+        $this->save($s, $payload)->assertOk();
+        $this->assertSame(['enabled' => true, 'zoom' => 1, 'cx' => 50, 'cy' => 50], $s['b']->fresh()->custom_zones[0]['align']);
+        $z = $this->manifestZones($s)[0];
+        $this->assertSame(['enabled' => true, 'zoom' => 1, 'cx' => 50, 'cy' => 50], $z['align']);
+        $this->assertSame('contain', $z['fit'], 'fit is sent unchanged; players ignore it while align.enabled');
+
+        // reload: the editor gets the same state the manifest sends
+        $html = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk()->getContent();
+        $this->assertStringContainsString('"align":{"enabled":true,"zoom":1,"cx":50,"cy":50}', $html);
+
+        // switching it off saves false
+        $payload['zones'][0]['align']['enabled'] = false;
+        $this->save($s, $payload)->assertOk();
+        $this->assertFalse($this->manifestZones($s)[0]['align']['enabled']);
+
+        // a payload without align at all means off, never an error
+        unset($payload['zones'][0]['align']);
+        $this->save($s, $payload)->assertOk();
+        $this->assertFalse($this->manifestZones($s)[0]['align']['enabled']);
+    }
+
+    public function test_alignment_is_per_box_and_the_editor_switches_share_one_field(): void
+    {
+        $s = $this->scenario();
+        $s['b']->update(['status' => 'playing', 'version' => 1]);
+        $p = $this->payload(['zones' => [
+            ['id' => 0, 'name' => 'A', 'x' => 0, 'y' => 0, 'w' => 50, 'h' => 100, 'z' => 0, 'align' => ['enabled' => true, 'zoom' => 2, 'cx' => 30, 'cy' => 50]],
+            ['id' => 1, 'name' => 'B', 'x' => 50, 'y' => 0, 'w' => 50, 'h' => 100, 'z' => 1],
+        ]]);
+        $this->save($s, $p)->assertOk();
+        $z = $this->manifestZones($s);
+        $this->assertTrue($z[0]['align']['enabled']);
+        $this->assertFalse($z[1]['align']['enabled']);
+
+        $js = file_get_contents(public_path('js/layout-editor.js'));
+        $this->assertStringContainsString("setAlignEnabled(z, ca.checked)", $js);                    // table column
+        $this->assertStringContainsString("setAlignEnabled(z, \$('le-az-on').checked)", $js);       // inspector switch
+        $this->assertStringContainsString("ensureAlign(q).enabled = on", $js);                       // bulk switch in the bar
+        $this->assertStringContainsString('Alignment on: ', $js);
+        $this->assertStringContainsString('Unsaved changes.', $js);
+        $html = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk()->getContent();
+        $this->assertStringContainsString('Align content in this box', $html);
+        $this->assertStringContainsString('Align content in all boxes', $html);
+    }
+
     public function test_assigning_by_table_fields_reaches_the_manifest(): void
     {
         $s = $this->scenario();

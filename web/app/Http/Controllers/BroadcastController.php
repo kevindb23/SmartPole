@@ -329,7 +329,7 @@ class BroadcastController extends Controller
                 $pos = [];
                 foreach ($assign as [$zid, $pid]) {
                     $pos[$zid] = $pos[$zid] ?? 0;
-                    $rows[] = ['broadcast_id' => $broadcast->id, 'zone' => $zid + $off, 'playlist_id' => $pid, 'position' => $pos[$zid]++];
+                    $rows[] = ['broadcast_id' => $broadcast->id, 'zone' => Broadcast::zoneKey($zid, true), 'playlist_id' => $pid, 'position' => $pos[$zid]++];
                 }
                 if ($rows) {
                     DB::table('broadcast_zone_playlists')->insert($rows);
@@ -348,7 +348,7 @@ class BroadcastController extends Controller
         $by = $broadcast->zonePlaylists()->get()->groupBy(fn ($p) => $p->pivot->zone);
         $custom = [];
         foreach ((array) $broadcast->custom_zones as $z) {
-            $rows = $by->get($z['id'] + Broadcast::CUSTOM_ZONE_OFFSET, collect());
+            $rows = $by->get(Broadcast::zoneKey($z['id'], true), collect());
             $custom[] = $z + ['align' => \App\Support\LayoutMath::defaultAlign()] + ['loopback' => $rows->where('kind', Playlist::LOOPBACK)->pluck('id')->values()->all(), 'advertising' => $rows->where('kind', Playlist::ADVERTISING)->pluck('id')->values()->all()];
         }
         $presetZones = [];

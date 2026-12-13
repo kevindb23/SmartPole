@@ -14,7 +14,7 @@
     <div class="field le-num"><label for="le-h">Height (px)</label><input id="le-h" type="number" min="{{ config('signage.screen_min') }}" max="{{ config('signage.screen_max') }}" value="{{ $broadcast->screen_height }}"></div>
     <label class="le-check"><input type="checkbox" id="le-grid"> Grid</label>
     <label class="le-check"><input type="checkbox" id="le-snap" checked> Snap and guides</label>
-    <label class="le-check"><input type="checkbox" id="le-align-toggle"> Manual alignment</label>
+    <label class="le-check"><input type="checkbox" id="le-align-toggle" title="Switch alignment on or off for every box"> Align content in all boxes</label>
   </div>
 
   <div class="le-main">
@@ -63,7 +63,7 @@
           <button type="button" class="btn danger small" id="le-del"><x-icon name="trash"/>Delete</button>
         </div>
         <label class="le-check"><input type="checkbox" id="le-focus"> Focus this box</label>
-        <label class="le-check"><input type="checkbox" id="le-az-on"> Manual alignment of the content</label>
+        <label class="le-check"><input type="checkbox" id="le-az-on"> Align content in this box</label>
       </div>
     </aside>
   </div>

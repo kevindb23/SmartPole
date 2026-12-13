@@ -15,6 +15,12 @@ class Broadcast extends Model
     /** Custom zone ids are stored in broadcast_zone_playlists.zone with this offset, so presets and custom layouts never clash. */
     public const CUSTOM_ZONE_OFFSET = 100;
 
+    /** The broadcast_zone_playlists.zone value of a box: custom box ids are offset, preset zone indexes are not. One place for both save and manifest. */
+    public static function zoneKey(int $id, bool $custom): int
+    {
+        return $custom ? $id + self::CUSTOM_ZONE_OFFSET : $id;
+    }
+
     protected function casts(): array
     {
         return ['date_from' => 'date:Y-m-d', 'date_to' => 'date:Y-m-d', 'custom_zones' => 'array'];

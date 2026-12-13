@@ -31,7 +31,6 @@ class ManifestBuilder
 
         $custom = $broadcast->layout_mode === 'custom';
         $defs = $this->zoneDefs($broadcast);
-        $offset = $custom ? Broadcast::CUSTOM_ZONE_OFFSET : 0;
 
         $pivots = $broadcast->zonePlaylists()->with(['tracks.file', 'tracks.app'])->get()->groupBy(fn ($p) => $p->pivot->zone);
 
@@ -40,7 +39,7 @@ class ManifestBuilder
         foreach ($defs as $d) {
             $loop = [];
             $adv = [];
-            foreach ($pivots->get($d['id'] + $offset, collect()) as $playlist) {
+            foreach ($pivots->get(Broadcast::zoneKey($d['id'], $custom), collect()) as $playlist) {
                 $entry = $this->playlist($playlist, $files);
                 if ($playlist->kind === Playlist::ADVERTISING) {
                     $adv[] = $entry;

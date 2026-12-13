@@ -41,6 +41,7 @@
     if (undoStack.length && undoStack[undoStack.length - 1] === s) { return; }
     undoStack.push(s); if (undoStack.length > 100) { undoStack.shift(); }
     redoStack = []; st.dirty = true; updateButtons();
+    if (!$('le-msg').classList.contains('bad')) { say('Unsaved changes.'); }
   }
   function say(text, bad) { var m = $('le-msg'); m.textContent = text || ''; m.className = 'le-msg' + (bad ? ' bad' : text ? ' ok' : ''); }
   function px(v) { return Math.round(v); }
@@ -164,7 +165,7 @@
   function setAssigned(z, kind, list) { z[kind] = list; commit(); render(); }
   function playlistSelect(z) {
     var sel = document.createElement('select'); sel.setAttribute('aria-label', 'Add a playlist to ' + z.name);
-    var o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'None'; sel.appendChild(o0);
+    var o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Add a playlist...'; sel.appendChild(o0);
     [['loopback', 'Loopback playlists'], ['advertising', 'Advertising playlists']].forEach(function (g) {
       var og = document.createElement('optgroup'); og.label = g[1];
       cfg.playlists.filter(function (p) { return p.kind === g[0]; }).forEach(function (p) {
@@ -213,13 +214,12 @@
       c.appendChild(ul);
       if (!readonly) {
         var pa = document.createElement('div'); pa.className = 'pick-add';
-        var sel = playlistSelect(z), add = document.createElement('button');
-        add.type = 'button'; add.className = 'btn secondary small'; add.textContent = 'Add';
-        add.addEventListener('click', function () {
+        var sel = playlistSelect(z);
+        sel.addEventListener('change', function () {     // choosing a playlist assigns it right away
           var id = parseInt(sel.value, 10), p = plById[id]; if (!p) { return; }
           setAssigned(z, p.kind, (z[p.kind] || []).concat([id]));
         });
-        pa.appendChild(sel); pa.appendChild(add); c.appendChild(pa);
+        pa.appendChild(sel); c.appendChild(pa);
       }
       tr.appendChild(c);
       c = document.createElement('td'); var ca = document.createElement('input');
@@ -359,7 +359,7 @@
     if (data.type === 'box') { addBox(p.x, p.y); return; }
     if (data.type === 'playlist') {
       var b = e.target.closest('.le-box'); if (!b) { say('Drop the playlist onto a box to preview it.', true); return; }
-      var z = byId(parseInt(b.getAttribute('data-id'), 10)); if (z) { setPreview(z.id, data.id); }
+      var z = byId(parseInt(b.getAttribute('data-id'), 10)); if (z) { setPreview(z.id, data.id); say('Preview only. Choose the playlist in the table to play it.'); }
     }
   });
   function buildChips() {
@@ -452,7 +452,13 @@
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }, function () { return { ok: r.ok, body: {} }; }); })
         .then(function (res) {
           saveBtn.disabled = false;
-          if (res.ok) { st.dirty = false; say('Layout saved.'); } else { say((res.body && res.body.message) || 'The layout could not be saved.', true); }
+          if (res.ok) {
+            st.dirty = false;
+            var empty = st.mode === 'custom' ? st.zones.filter(function (z) { return !(z.loopback || []).length && !(z.advertising || []).length; }).map(function (z) { return z.name; }) : [];
+            var al = st.mode === 'custom' ? st.zones.filter(function (z) { return z.align && z.align.enabled; }).map(function (z) { return z.name; }) : [];
+            var msg = 'Layout saved.' + (al.length ? ' Alignment on: ' + al.join(', ') + '.' : '') + (empty.length ? ' No playlist in: ' + empty.join(', ') + '.' : '');
+            say(msg, empty.length > 0);
+          } else { say((res.body && res.body.message) || 'The layout could not be saved.', true); }
         })
         .catch(function () { saveBtn.disabled = false; say('The layout could not be saved. Check the connection.', true); });
     });
@@ -571,8 +577,10 @@
   }
   function syncAlignControls() {
     var z = azZone(), custom = st.mode === 'custom', on = !!(z && ensureAlign(z).enabled);
-    var tg = $('le-align-toggle'); tg.checked = on; tg.disabled = readonly || !custom || !z;
-    tg.title = custom ? (z ? '' : 'Select a box first') : 'Manual alignment is available for custom layouts';
+    var tg = $('le-align-toggle'), n = st.zones.filter(function (q) { return ensureAlign(q).enabled; }).length;
+    tg.checked = custom && st.zones.length > 0 && n === st.zones.length; tg.indeterminate = custom && n > 0 && n < st.zones.length;
+    tg.disabled = readonly || !custom || !st.zones.length;
+    tg.title = custom ? 'Switch alignment on or off for every box' : 'Manual alignment is available for custom layouts';
     var ins = $('le-az-on'); if (ins) { ins.checked = on; ins.disabled = readonly || !custom || !z; }
   }
   var azVideo = $('le-az-video'), azImg = $('le-az-img'), azSample = $('le-az-sample'), azContent = $('le-az-content'), azWin = $('le-az-win'), azGuides = $('le-az-guides'), azStage = $('le-az-stage');
@@ -704,7 +712,13 @@
     $('le-az-center').addEventListener('click', function () { var z = cur(); if (z) { setAlign(z, { cx: 50, cy: 50 }, true); } });
     $('le-az-reset').addEventListener('click', function () { var z = cur(); if (z) { setAlign(z, { zoom: 1, cx: 50, cy: 50 }, true); } });
     $('le-az-fitw').addEventListener('click', function () { var z = cur(); if (!z) { return; } var i = contentInfo(z), zp = zonePx(z); setAlign(z, { zoom: M.fitWidthZoom(i.w, i.h, zp.w, zp.h) }, true); });
-    $('le-align-toggle').addEventListener('change', function () { var z = azZone(); if (z) { setAlignEnabled(z, $('le-align-toggle').checked); } });
+    $('le-align-toggle').addEventListener('change', function () {
+      if (readonly || st.mode !== 'custom') { return; }
+      var on = $('le-align-toggle').checked;
+      st.zones.forEach(function (q) { ensureAlign(q).enabled = on; });
+      if (on && !selZones().length && st.zones.length) { st.sel = [st.zones[0].id]; }
+      commit(); render();
+    });
     $('le-az-on').addEventListener('change', function () { var z = azZone(); if (z) { setAlignEnabled(z, $('le-az-on').checked); } });
     $('le-az-source').addEventListener('change', function () { setChoice($('le-az-source').value); render(); });
     $('le-az-filter').addEventListener('input', function () { var z = azZone(); if (z) { $('le-az-source')._sig = ''; renderAlign(); } });
