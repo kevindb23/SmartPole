@@ -411,8 +411,12 @@ class BroadcastController extends Controller
         }
 
         DB::transaction(function () use ($broadcast, $out) {
-            $broadcast->update(['media_edits' => $out ? ['zones' => $out] : null]);
-            $this->dispatcher->bumpIfPlaying($broadcast);
+            $new = $out ? ['zones' => $out] : null;
+            // saving what is already saved must not make playing screens reload
+            if (json_encode($new) !== json_encode($broadcast->media_edits)) {
+                $broadcast->update(['media_edits' => $new]);
+                $this->dispatcher->bumpIfPlaying($broadcast);
+            }
         });
 
         return response()->json(['saved' => true, 'message' => 'Video and audio edits saved.', 'version' => (int) $broadcast->fresh()->version]);

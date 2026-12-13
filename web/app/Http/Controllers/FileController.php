@@ -182,6 +182,7 @@ class FileController extends Controller
         $returnTo = $roots->first()?->parent_id ?? ($files->first()?->folder_id);
 
         $playlistIds = [];
+        $editedBroadcasts = $this->broadcastsEditingWith($account, $files->pluck('id')->all());
         DB::transaction(function () use ($files, $allFolderIds, &$playlistIds) {
             $fileIds = $files->pluck('id')->all();
             $playlistIds = PlaylistTrack::whereIn('file_id', $fileIds)->pluck('playlist_id')->unique()->all();
@@ -195,9 +196,31 @@ class FileController extends Controller
         foreach (\App\Models\Playlist::whereIn('id', $playlistIds)->get() as $p) {
             $this->dispatcher->playlistChanged($p);
         }
+        // a deleted file used as box audio or as a joined clip: the manifest now leaves it out, so playing screens must refresh
+        foreach ($editedBroadcasts as $b) {
+            $this->dispatcher->bumpIfPlaying($b->fresh());
+        }
 
         return redirect()->route('files.index', array_filter(['folder' => $request->input('current_folder', $returnTo)]))
             ->with('status', $files->count().' file(s) and '.count($allFolderIds).' folder(s) deleted.');
+    }
+
+    /** Broadcasts of the account whose edit list uses one of these files as box audio or in a clip. @return \Illuminate\Support\Collection */
+    private function broadcastsEditingWith(int $account, array $fileIds)
+    {
+        $want = array_map('intval', $fileIds);
+
+        return \App\Models\Broadcast::where('account_id', $account)->whereNotNull('media_edits')->get()->filter(function ($b) use ($want) {
+            $found = [];
+            $edits = (array) $b->media_edits;
+            array_walk_recursive($edits, function ($v, $k) use (&$found) {
+                if ($k === 'file_id' && $v !== null) {
+                    $found[] = (int) $v;
+                }
+            });
+
+            return (bool) array_intersect($found, $want);
+        })->values();
     }
 
     public function download(Request $request, int $file)

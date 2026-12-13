@@ -210,4 +210,34 @@ class MediaEditsTest extends FeatureTestCase
         $this->assertSame(0, $code, implode("\n", $out));
         $this->assertStringContainsString('all checks passed', implode("\n", $out));
     }
+
+    public function test_deleting_a_file_used_as_box_audio_or_in_a_clip_is_safe_and_refreshes_screens(): void
+    {
+        $s = $this->scenario();
+        $song = $this->mediaFile($s['owner'], ['name' => 'song.mp3', 'kind' => 'audio', 'mime' => 'audio/mpeg', 'extension' => 'mp3', 'duration_sec' => 30]);
+        $other = $this->mediaFile($s['owner'], ['name' => 'other.mp4', 'kind' => 'video', 'mime' => 'video/mp4', 'extension' => 'mp4', 'duration_sec' => 8]);
+        $tid = $this->videoTrackId($s);
+        $this->save($s, ['0' => [
+            'audio' => ['file_id' => $song->id, 'offset' => 0, 'volume' => 80, 'loop' => true, 'mute_video' => false],
+            'items' => [(string) $tid => ['clips' => [['start' => 0, 'end' => 4, 'speed' => 1, 'keep' => true], ['file_id' => $other->id, 'start' => 0, 'end' => 8, 'speed' => 1, 'keep' => true]]]],
+        ]])->assertOk();
+        $s['b']->update(['status' => 'playing', 'version' => 5]);
+
+        $this->actingAs($s['owner'])->delete(route('files.destroy-many'), ['ids' => [$song->id, $other->id]])->assertRedirect();
+        $this->assertSame(6, (int) $s['b']->fresh()->version, 'a playing broadcast is refreshed');
+
+        $m = app(ManifestBuilder::class)->build($s['d1']);
+        $this->assertArrayNotHasKey('audio', $this->zone0($m));
+        $row = $this->zone0($m)['loopback'][0]['tracks'][0];
+        $this->assertSame([['start' => 0.0, 'end' => 4.0, 'speed' => 1.0]], $row['clips'], 'the clip of the deleted video is left out');
+        $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk();
+    }
+
+    public function test_saving_with_no_edits_keeps_the_manifest_unchanged(): void
+    {
+        $s = $this->scenario();
+        $before = json_encode($this->manifest($s));
+        $this->save($s, ['0' => ['audio' => null, 'items' => []]])->assertOk();
+        $this->assertSame($before, json_encode(app(ManifestBuilder::class)->build($s['d1'])));
+    }
 }

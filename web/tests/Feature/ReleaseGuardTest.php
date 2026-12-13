@@ -95,8 +95,8 @@ class ReleaseGuardTest extends FeatureTestCase
     public function test_pre_push_hook_blocks_a_tag_with_the_wrong_version_file(): void
     {
         $hook = dirname(base_path()).'/scripts/hooks/pre-push';
-        $sh = trim((string) @shell_exec('command -v sh'));
-        if (! is_file($hook) || $sh === '') {
+        $sh = (new Shell)->run(['sh', '-c', 'exit 0'], base_path(), 15);
+        if (! is_file($hook) || $sh['code'] !== 0) {
             $this->markTestSkipped('sh is not available.');
         }
         $run = fn (string $feed) => (new Shell)->run(['sh', '-c', 'printf "%s\n" "$0" | sh '.escapeshellarg($hook), $feed], base_path(), 30);
