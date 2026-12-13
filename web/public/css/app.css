@@ -64,8 +64,6 @@ code, .mono { font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
 .crumbs { font-size: 15px; color: var(--muted); margin-bottom: var(--s1); }
 .crumbs a { color: var(--muted); }
 
-}
-
 /* Surfaces */
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--s3); margin-bottom: var(--s2); }
 .panel > h2:first-child, .panel > h3:first-child { margin-bottom: var(--s2); }
@@ -500,7 +498,7 @@ dialog .dlg-body { padding: var(--panel-pad); }
 
 /* ---- Weights: table cells are regular, only headers are bold; buttons are at most 500 ---- */
 tbody td, tbody td a, tbody td strong, tbody td b, tbody td label, tbody td span, tbody td .name-cell { font-weight: 400; }
-tbody td .badge, tbody td .btn { font-weight: 500; }
+tbody td .badge, tbody td .btn, tbody td .btn.small { font-weight: 400; }
 .btn, .btn:hover, .btn:active, .btn[disabled], .btn.secondary, .btn.danger, .btn.warning, .btn.small, label.btn, .link-btn { font-weight: 500; }
 .topbar-toggle, .topbar-link, .account-list a, .account-list button { font-weight: 400; }
 .tabs a, .tabs a[aria-current="page"] { font-weight: 500; }
@@ -684,3 +682,36 @@ dialog.me-dlg .dlg-body { max-height: calc(100vh - 170px); }
 .me-zone tr.me-off td.actions-col { color: inherit; }
 .me-zone td.actions-col .actions { flex-wrap: nowrap; gap: 4px; }
 .me-warn { margin: 8px 0 0; color: var(--text); font-weight: 500; }
+
+/* ---- Paper texture and quieter chrome ----
+   The page canvas carries a faint, monochrome grain (an inline SVG noise tile, about 4% ink).
+   Panels, tables and inputs stay solid white on top of it, so text never sits on the texture. */
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .22 -.07'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --shadow: 0 0 0 1px rgba(0,0,0,.07), 0 1px 2px rgba(0,0,0,.06);
+  --shadow-focus: 0 0 0 1px rgba(0,0,0,.55);
+}
+body { background-color: var(--bg); background-image: var(--grain); background-size: 180px 180px; }
+.panel, .stat, .guest .box, .sticky-bar { background: var(--surface); }
+
+/* Breadcrumb sits on the canvas, separated by a hairline instead of a grey band */
+.titlebar { background: none; border-bottom: 1px solid var(--line); }
+
+/* Page heading: a little more air */
+.page-head { margin-bottom: 20px; }
+.page-head h1 { margin-bottom: 4px; }
+
+/* Panel sections divide with hairlines on white */
+.filters, .toolbar { border-bottom: 1px solid var(--line-soft); }
+.toolbar { padding-top: 10px; padding-bottom: 10px; }
+.pager { border-top: 1px solid var(--line-soft); }
+
+/* Panel headers match the table header: light neutral, hairline below */
+.panel-head { background: #f5f7f6; border-bottom: 1px solid var(--line-soft); }
+
+/* Tables: neutral header, roomier rows, gentle hover */
+thead th { background: #f5f7f6; color: #3d464c; border-bottom: 1px solid var(--line); }
+table.compact th, table.compact td { padding: 10px 12px; }
+tbody tr:hover { background: #f4f8f7; }
+tbody tr:last-child td { border-bottom: 0; }
+td a { text-underline-offset: 2px; }
