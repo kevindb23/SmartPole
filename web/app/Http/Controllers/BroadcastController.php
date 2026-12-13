@@ -443,7 +443,16 @@ class BroadcastController extends Controller
                     }
                 }
             }
-            $zones[] = ['key' => $key, 'name' => $d['name'], 'items' => $items];
+            // playable tracks the editor cannot list (pictures, web pages, widgets): they keep playing when every video is removed
+            $others = 0;
+            foreach ($by->get($key, collect()) as $p) {
+                foreach ($p->tracks as $t) {
+                    if (! ($t->source === 'file' && $t->file && in_array($t->file->kind, ['video', 'audio'], true))) {
+                        $others++;
+                    }
+                }
+            }
+            $zones[] = ['key' => $key, 'name' => $d['name'], 'items' => $items, 'others' => $others];
         }
         $lib = fn (string $kind) => \App\Models\MediaFile::where('account_id', $broadcast->account_id)->where('kind', $kind)->orderBy('name')->limit(300)->get()
             ->map(fn ($f) => ['id' => $f->id, 'name' => $f->name, 'duration' => $f->duration_sec ? (float) $f->duration_sec : null, 'src' => route('files.preview', $f->id)])->values()->all();

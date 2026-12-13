@@ -26,7 +26,7 @@
     return e;
   }
   function icon(path) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'btn-icon'); s.setAttribute('width', '16'); s.setAttribute('height', '16'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor'); s.setAttribute('stroke-width', '2'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = path; return s; }
-  var ICON = { play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M7 4v16M17 4v16"/>', pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>' };
+  var ICON = { trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', refresh: '<path d="M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5"/>', play: '<path d="M7 4l13 8-13 8z"/>', pause: '<path d="M7 4v16M17 4v16"/>', pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>', down: '<path d="M12 5v14M6 13l6 6 6-6"/>' };
   function byId(list, id) { for (var i = 0; i < list.length; i++) { if (list[i].id === id) { return list[i]; } } return null; }
   function fmt(s) { s = Math.max(0, s || 0); return s.toFixed(1); }
   function num(v, d) { var n = parseFloat(v); return isNaN(n) ? d : n; }
@@ -43,11 +43,12 @@
     if (z && !z.audio && !Object.keys(z.items || {}).length) { delete edits[key]; }
   }
   function itemEdit(key, id) { var z = edits[key]; return z && z.items ? z.items[String(id)] : null; }
-  function isDefault(e) { return !e.muted && e.volume === 100 && !e.fade_in && !e.fade_out && !(e.clips && e.clips.length); }
+  function isDefault(e) { return !e.removed && !e.muted && e.volume === 100 && !e.fade_in && !e.fade_out && !(e.clips && e.clips.length); }
 
   function summary(e) {
     if (!e) { return 'No edits'; }
     var p = [];
+    if (e.removed) { p.push('Not played in this box'); }
     if (e.muted) { p.push('Muted'); } else if (e.volume !== 100) { p.push('Volume ' + e.volume); }
     if (e.clips && e.clips.length) {
       var kept = M.kept(e.clips);
@@ -59,6 +60,22 @@
     return p.length ? p.join(', ') : 'No edits';
   }
 
+  /* Remove or restore one item in one box. Nothing else changes: the playlist, other boxes and its other edits stay. */
+  function setRemoved(key, id, removed) {
+    var z = zoneEdit(key, true);
+    var e = z.items[String(id)] || { muted: false, volume: 100, fade_in: 0, fade_out: 0, clips: [] };
+    e.removed = removed;
+    if (isDefault(e)) { delete z.items[String(id)]; } else { z.items[String(id)] = e; }
+    cleanup(key);
+    render(); markDirty();
+  }
+
+  function emptyBoxes() {
+    return cfg.zones.filter(function (z) {
+      return z.items.length > 0 && !(z.others > 0) && z.items.every(function (it) { var x = itemEdit(String(z.key), it.id); return x && x.removed; });
+    }).map(function (z) { return z.name; });
+  }
+
   /* ---------- the boxes ---------- */
   function render() {
     zonesEl.textContent = '';
@@ -67,17 +84,28 @@
       var box = el('div', { class: 'me-zone' });
       box.appendChild(el('h3', { text: z.name }));
       box.appendChild(audioRow(key));
+      var gone = z.items.length > 0 && z.items.every(function (it) { var x = itemEdit(key, it.id); return x && x.removed; });
+      var empty = gone && !(z.others > 0);
       if (!z.items.length) {
         box.appendChild(el('p', { class: 'muted', text: 'No videos or audio files in this box. Add playlists in the table above.' }));
       } else {
         var tb = el('tbody');
         z.items.forEach(function (it) {
           var e = itemEdit(key, it.id);
+          var off = !!(e && e.removed);
           var btn = el('button', { type: 'button', class: 'btn secondary small', 'data-edit': it.id }, [icon(ICON.pencil), readonly ? 'View' : 'Edit']);
           btn.addEventListener('click', function () { openDialog(key, it); });
-          tb.appendChild(el('tr', {}, [el('td', { text: it.name }), el('td', { text: it.playlist }), el('td', { text: it.kind === 'video' ? 'Video' : 'Audio' }), el('td', { class: 'me-sum', text: summary(e) }), el('td', { class: 'actions-col' }, [btn])]));
+          var acts = [btn];
+          if (!readonly) {
+            var rm = el('button', { type: 'button', class: 'btn secondary small', 'data-remove': it.id }, [icon(off ? ICON.refresh : ICON.trash), off ? 'Restore' : 'Remove']);
+            rm.addEventListener('click', function () { setRemoved(key, it.id, !off); });
+            acts.push(rm);
+          }
+          var nameCell = el('td', {}, [it.name, off ? el('span', { class: 'badge neutral me-removed', text: 'Removed' }) : null]);
+          tb.appendChild(el('tr', { class: off ? 'me-off' : '' }, [nameCell, el('td', { text: it.playlist }), el('td', { text: it.kind === 'video' ? 'Video' : 'Audio' }), el('td', { class: 'me-sum', text: summary(e) }), el('td', { class: 'actions-col' }, [el('div', { class: 'actions' }, acts)])]));
         });
         box.appendChild(el('div', { class: 'table-wrap' }, [el('table', {}, [el('thead', {}, [el('tr', {}, [el('th', { text: 'Item' }), el('th', { text: 'Playlist' }), el('th', { text: 'Type' }), el('th', { text: 'Edits' }), el('th', { class: 'actions-col' })])]), tb])]));
+        if (empty) { box.appendChild(el('p', { class: 'me-warn', role: 'status', text: 'Warning: every video and audio file of this box is removed, so this box will play nothing.' })); }
       }
       zonesEl.appendChild(box);
     });
@@ -361,6 +389,8 @@
         if (e.clips.length === 1 && !e.clips[0].file_id && e.clips[0].start === 0 && e.clips[0].speed === 1 && e.clips[0].keep && (!cur.item.duration || e.clips[0].end >= cur.item.duration - 0.05)) { e.clips = []; }
       } else { e.clips = []; }
       var z = zoneEdit(cur.key, true);
+      var was = itemEdit(cur.key, cur.item.id);
+      e.removed = !!(was && was.removed);
       if (isDefault(e)) { delete z.items[String(cur.item.id)]; } else { z.items[String(cur.item.id)] = e; }
       cleanup(cur.key);
       closeDialog(); render(); markDirty();
@@ -376,7 +406,11 @@
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (r) {
           saveBtn.disabled = false;
-          if (r.ok) { dirty = false; say(r.j.message || 'Saved.'); } else { say((r.j && r.j.message) || 'Could not save.', true); }
+          if (r.ok) {
+            dirty = false;
+            var empties = emptyBoxes();
+            say((r.j.message || 'Saved.') + (empties.length ? ' Warning: ' + empties.join(', ') + (empties.length === 1 ? ' will' : ' will') + ' play nothing because all its videos are removed.' : ''), empties.length > 0);
+          } else { say((r.j && r.j.message) || 'Could not save.', true); }
         })
         .catch(function () { saveBtn.disabled = false; say('Could not save. Check the connection.', true); });
     });

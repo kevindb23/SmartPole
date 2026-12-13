@@ -9,7 +9,7 @@ namespace App\Support;
  * Stored shape (broadcasts.media_edits):
  * { "zones": { "<box id>": {
  *     "audio": { "file_id": int, "offset": s, "volume": 0-100, "loop": bool, "mute_video": bool } | null,
- *     "items": { "<playlist track id>": { "muted": bool, "volume": 0-100, "fade_in": s, "fade_out": s,
+ *     "items": { "<playlist track id>": { "removed": bool, "muted": bool, "volume": 0-100, "fade_in": s, "fade_out": s,
  *                "clips": [ { "file_id": int|null, "start": s, "end": s, "speed": 0.25-4, "keep": bool } ] } } } } }
  */
 class MediaEdits
@@ -88,6 +88,7 @@ class MediaEdits
         }
 
         return [
+            'removed' => filter_var($e['removed'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'muted' => filter_var($e['muted'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'volume' => (int) round(self::num($e['volume'] ?? 100, 0, 100, 100, 0)),
             'fade_in' => self::num($e['fade_in'] ?? 0, 0, self::FADE_MAX, 0, 2),
@@ -96,10 +97,16 @@ class MediaEdits
         ];
     }
 
+    /** True when this item is taken out of its box for this broadcast. Its other edits are kept, so Restore brings them back. */
+    public static function isRemoved($e): bool
+    {
+        return is_array($e) && self::item($e)['removed'];
+    }
+
     /** True when an item edit changes nothing, so it need not be stored or sent to players. */
     public static function itemIsDefault(array $i): bool
     {
-        return ! $i['muted'] && $i['volume'] === 100 && $i['fade_in'] == 0 && $i['fade_out'] == 0 && $i['clips'] === [];
+        return ! ($i['removed'] ?? false) && ! $i['muted'] && $i['volume'] === 100 && $i['fade_in'] == 0 && $i['fade_out'] == 0 && $i['clips'] === [];
     }
 
     /** Clean the audio track of a box, or null for none. */

@@ -679,3 +679,8 @@ tbody td .badge, tbody td .btn { font-weight: 500; }
 dialog.me-dlg .dlg-body { max-height: calc(100vh - 170px); }
 .me-clips .actions { flex-wrap: nowrap; gap: 4px; }
 .me-clips td.actions-col { white-space: nowrap; }
+.me-removed { margin-left: 8px; }
+.me-zone tr.me-off td { color: var(--muted); }
+.me-zone tr.me-off td.actions-col { color: inherit; }
+.me-zone td.actions-col .actions { flex-wrap: nowrap; gap: 4px; }
+.me-warn { margin: 8px 0 0; color: var(--text); font-weight: 500; }

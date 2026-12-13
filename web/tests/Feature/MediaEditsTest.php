@@ -240,4 +240,60 @@ class MediaEditsTest extends FeatureTestCase
         $this->save($s, ['0' => ['audio' => null, 'items' => []]])->assertOk();
         $this->assertSame($before, json_encode(app(ManifestBuilder::class)->build($s['d1'])));
     }
+
+    public function test_a_removed_item_is_left_out_of_that_box_only_and_keeps_its_edits(): void
+    {
+        $s = $this->scenario();
+        $tid = $this->videoTrackId($s);
+        $before = $this->zone0($this->manifest($s))['loopback'][0]['tracks'];
+        $this->assertNotEmpty(array_filter($before, fn ($t) => $t['id'] === $tid));
+
+        $this->save($s, ['0' => ['items' => [(string) $tid => [
+            'removed' => true, 'muted' => true, 'clips' => [['start' => 0, 'end' => 4, 'speed' => 1, 'keep' => true]],
+        ]]]])->assertOk();
+
+        $ids = array_column($this->zone0($this->manifest($s))['loopback'][0]['tracks'], 'id');
+        $this->assertNotContains($tid, $ids, 'a removed item does not appear in the manifest');
+        $stored = $s['b']->fresh()->media_edits['zones']['0']['items'][(string) $tid];
+        $this->assertTrue($stored['removed']);
+        $this->assertTrue($stored['muted'], 'its other edits are kept');
+        $this->assertCount(1, $stored['clips']);
+        $this->assertSame(1, $s['pl']->tracks()->where('id', $tid)->count(), 'the playlist itself is unchanged');
+
+        // restoring brings the item and its edits back
+        $this->save($s, ['0' => ['items' => [(string) $tid => ['removed' => false, 'muted' => true, 'clips' => [['start' => 0, 'end' => 4, 'speed' => 1, 'keep' => true]]]]]])->assertOk();
+        $row = collect($this->zone0($this->manifest($s))['loopback'][0]['tracks'])->firstWhere('id', $tid);
+        $this->assertTrue($row['muted']);
+        $this->assertCount(1, $row['clips']);
+    }
+
+    public function test_removing_the_only_item_is_saved_and_a_removed_only_default_item_is_not_stored_when_restored(): void
+    {
+        $s = $this->scenario();
+        $tid = $this->videoTrackId($s);
+        $this->save($s, ['0' => ['items' => [(string) $tid => ['removed' => true]]]])->assertOk();
+        $this->assertNotContains($tid, array_column($this->zone0($this->manifest($s))['loopback'][0]['tracks'], 'id'), 'saving is not blocked even when a box ends up with nothing to play');
+        $this->save($s, ['0' => ['items' => [(string) $tid => ['removed' => false]]]])->assertOk();
+        $this->assertNull($s['b']->fresh()->media_edits, 'restored with no other edits leaves no edit list');
+    }
+
+    public function test_removing_an_item_bumps_a_playing_broadcast_and_saving_again_does_not(): void
+    {
+        $s = $this->scenario();
+        $tid = $this->videoTrackId($s);
+        $s['b']->update(['status' => 'playing', 'version' => 1]);
+        $zones = ['0' => ['items' => [(string) $tid => ['removed' => true]]]];
+        $this->save($s, $zones)->assertOk();
+        $this->assertSame(2, (int) $s['b']->fresh()->version);
+        $this->save($s, $zones)->assertOk();
+        $this->assertSame(2, (int) $s['b']->fresh()->version, 'saving the same removal again is a no-op');
+    }
+
+    public function test_the_editor_page_offers_remove_with_the_number_of_other_tracks(): void
+    {
+        $s = $this->scenario();
+        $r = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk();
+        $r->assertSee('"others"', false);
+        $this->assertStringContainsString("'Restore'", file_get_contents(public_path('js/media-editor.js')));
+    }
 }

@@ -229,6 +229,10 @@ class ManifestBuilder
         $editFiles ??= collect();
         $tracks = [];
         foreach ($playlist->tracks as $t) {
+            // taken out of this box by the edit list: it simply does not appear, so players need no change
+            if (isset($itemEdits[(string) $t->id]) && MediaEdits::isRemoved($itemEdits[(string) $t->id])) {
+                continue;
+            }
             $row = [
                 'id' => $t->id,
                 'source' => $t->source,

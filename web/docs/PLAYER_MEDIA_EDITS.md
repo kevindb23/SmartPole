@@ -110,3 +110,9 @@ Fade gain with `L = 10`, `fadeIn = 2`, `fadeOut = 2`: `p = 0 -> 0`, `p = 1 -> 0.
 - Table column `broadcasts.media_edits` (json). Endpoint `PUT /broadcasts/{id}/media-edits` (permission `broadcasts.manage`), body `{"zones": {"<zone key>": {"audio": {...}|null, "items": {"<track id>": {...}}}}}`. The zone key is the value used in `broadcast_zone_playlists.zone` (box id, plus 100 for custom layouts).
 - `App\Support\MediaEdits` cleans and clamps; `App\Services\ManifestBuilder` writes the manifest fields; `public/js/clip-math.js` is the editor's twin of the maths.
 - Saving bumps the broadcast version when it is playing, so devices pick the edits up like any other change.
+
+## Removed items
+
+In the editor an item can be removed from one box of one broadcast (and restored). The playlist is not changed and other boxes and broadcasts are not affected. It is stored as `"removed": true` on the item edit in `media_edits`; the other edits of the item are kept so Restore brings them back.
+
+**Players need no change.** The manifest builder leaves a removed item out of that box's playlist, so it simply does not appear in `tracks`. A box whose items are all removed gets an empty (or shorter) track list, exactly like an empty playlist. A broadcast with nothing removed has an identical manifest and version hash.
