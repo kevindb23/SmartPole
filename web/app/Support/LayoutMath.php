@@ -52,4 +52,48 @@ class LayoutMath
 
         return ['x' => $p['x'] * $t['sx'] + $t['tx'], 'y' => $p['y'] * $t['sy'] + $t['ty'], 'w' => $p['w'] * $t['sx'], 'h' => $p['h'] * $t['sy']];
     }
+
+    public const ZOOM_MIN = 1.0;
+    public const ZOOM_MAX = 8.0;
+
+    /** @return array{enabled:bool,zoom:float,cx:float,cy:float} */
+    public static function defaultAlign(): array
+    {
+        return ['enabled' => false, 'zoom' => 1.0, 'cx' => 50.0, 'cy' => 50.0];
+    }
+
+    /**
+     * Manual alignment of content inside a zone. Content (cw x ch px, native size) is scaled by
+     * cover * zoom, where cover = max(zw/cw, zh/ch), and drawn so that the content point (cx %, cy %)
+     * sits at the centre of the zone (zw x zh px). cx and cy are clamped so the content always covers the zone.
+     *
+     * @param array{zoom?:float,cx?:float,cy?:float} $a
+     * @return array{scale:float,zoom:float,cx:float,cy:float,draw:array{x:float,y:float,w:float,h:float},source:array{x:float,y:float,w:float,h:float}}
+     *         draw = the whole content in zone coordinates (clipped to the zone by the player); source = the visible part in content pixels.
+     */
+    public static function alignRects(float $cw, float $ch, float $zw, float $zh, array $a): array
+    {
+        $zoom = min(self::ZOOM_MAX, max(self::ZOOM_MIN, (float) ($a['zoom'] ?? 1)));
+        $cover = max($zw / $cw, $zh / $ch);
+        $s = $cover * $zoom;
+        $dw = $cw * $s;
+        $dh = $ch * $s;
+        $dx = min(0.0, max($zw - $dw, $zw / 2 - ((float) ($a['cx'] ?? 50)) / 100 * $dw));
+        $dy = min(0.0, max($zh - $dh, $zh / 2 - ((float) ($a['cy'] ?? 50)) / 100 * $dh));
+
+        return [
+            'scale' => $s, 'zoom' => $zoom,
+            'cx' => ($zw / 2 - $dx) / $dw * 100, 'cy' => ($zh / 2 - $dy) / $dh * 100,
+            'draw' => ['x' => $dx, 'y' => $dy, 'w' => $dw, 'h' => $dh],
+            'source' => ['x' => -$dx / $s, 'y' => -$dy / $s, 'w' => $zw / $s, 'h' => $zh / $s],
+        ];
+    }
+
+    /** Zoom at which the content width equals the zone width, limited to the allowed range (1.0 when that would not cover). */
+    public static function fitWidthZoom(float $cw, float $ch, float $zw, float $zh): float
+    {
+        $cover = max($zw / $cw, $zh / $ch);
+
+        return min(self::ZOOM_MAX, max(self::ZOOM_MIN, ($zw / $cw) / $cover));
+    }
 }

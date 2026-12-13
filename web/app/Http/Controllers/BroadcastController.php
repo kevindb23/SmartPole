@@ -230,6 +230,13 @@ class BroadcastController extends Controller
             'zones.*.h' => ['required', 'numeric', 'between:2,100'],
             'zones.*.z' => ['nullable', 'integer', 'between:0,99'],
             'zones.*.fit' => ['nullable', Rule::in(['contain', 'cover', 'stretch'])],
+            'zones.*.align' => ['nullable', 'array'],
+            'zones.*.align.enabled' => ['nullable', 'boolean'],
+            'zones.*.align.zoom' => ['nullable', 'numeric', 'between:1,8'],
+            'zones.*.align.cx' => ['nullable', 'numeric', 'between:0,100'],
+            'zones.*.align.cy' => ['nullable', 'numeric', 'between:0,100'],
+            'reference_width' => ['nullable', 'integer', "between:$min,$max"],
+            'reference_height' => ['nullable', 'integer', "between:$min,$max"],
             'zones.*.loopback' => ['nullable', 'array'],
             'zones.*.loopback.*' => ['integer'],
             'zones.*.advertising' => ['nullable', 'array'],
@@ -269,6 +276,12 @@ class BroadcastController extends Controller
                 'id' => (int) $z['id'], 'name' => trim($z['name']),
                 'x' => round((float) $z['x'], 3), 'y' => round((float) $z['y'], 3), 'w' => round((float) $z['w'], 3), 'h' => round((float) $z['h'], 3),
                 'z' => (int) ($z['z'] ?? 0), 'fit' => $z['fit'] ?? 'contain',
+                'align' => [
+                    'enabled' => (bool) ($z['align']['enabled'] ?? false),
+                    'zoom' => round((float) ($z['align']['zoom'] ?? 1), 3),
+                    'cx' => round((float) ($z['align']['cx'] ?? 50), 3),
+                    'cy' => round((float) ($z['align']['cy'] ?? 50), 3),
+                ],
             ];
             foreach (['loopback', 'advertising'] as $kind) {
                 foreach (array_values(array_unique($z[$kind] ?? [])) as $pid) {
@@ -299,10 +312,15 @@ class BroadcastController extends Controller
             $focusZone = null;
         }
 
-        DB::transaction(function () use ($broadcast, $mode, $preset, $w, $h, $zones, $assign, $found, $focusMode, $focusZone) {
+        $refW = (int) ($d['reference_width'] ?? ($broadcast->reference_width ?: 1920));
+        $refH = (int) ($d['reference_height'] ?? ($broadcast->reference_height ?: 1080));
+
+        DB::transaction(function () use ($broadcast, $mode, $preset, $w, $h, $zones, $assign, $found, $focusMode, $focusZone, $refW, $refH) {
             $broadcast->update([
                 'layout_mode' => $mode, 'screen_preset' => $preset, 'screen_width' => $w, 'screen_height' => $h,
                 'focus_mode' => $focusMode, 'focus_zone' => $focusZone,
+                'reference_width' => $refW,
+                'reference_height' => $refH,
             ] + ($mode === 'custom' ? ['custom_zones' => $zones] : []));
             if ($mode === 'custom') {
                 $off = Broadcast::CUSTOM_ZONE_OFFSET;
@@ -331,7 +349,7 @@ class BroadcastController extends Controller
         $custom = [];
         foreach ((array) $broadcast->custom_zones as $z) {
             $rows = $by->get($z['id'] + Broadcast::CUSTOM_ZONE_OFFSET, collect());
-            $custom[] = $z + ['loopback' => $rows->where('kind', Playlist::LOOPBACK)->pluck('id')->values()->all(), 'advertising' => $rows->where('kind', Playlist::ADVERTISING)->pluck('id')->values()->all()];
+            $custom[] = $z + ['align' => \App\Support\LayoutMath::defaultAlign()] + ['loopback' => $rows->where('kind', Playlist::LOOPBACK)->pluck('id')->values()->all(), 'advertising' => $rows->where('kind', Playlist::ADVERTISING)->pluck('id')->values()->all()];
         }
         $presetZones = [];
         $layouts = config('signage.layouts');
@@ -349,9 +367,22 @@ class BroadcastController extends Controller
             'height' => (int) $broadcast->screen_height,
             'focusMode' => $broadcast->focus_mode,
             'focusZone' => $broadcast->focus_zone,
+            'refW' => (int) ($broadcast->reference_width ?: 1920),
+            'refH' => (int) ($broadcast->reference_height ?: 1080),
             'customZones' => $custom,
             'presetZones' => $presetZones,
-            'playlists' => $playlists->map(fn ($p) => ['id' => $p->id, 'name' => $p->name, 'kind' => $p->kind])->values()->all(),
+            'files' => \App\Models\MediaFile::where('account_id', $broadcast->account_id)->whereIn('kind', ['image', 'video'])->orderBy('name')->limit(300)->get()->map(fn ($f) => [
+                'id' => $f->id, 'name' => $f->name, 'kind' => $f->kind, 'size' => (int) $f->size, 'src' => route('files.preview', $f->id),
+            ])->values()->all(),
+            'playlists' => $playlists->load('tracks.file')->map(fn ($p) => [
+                'id' => $p->id, 'name' => $p->name, 'kind' => $p->kind,
+                // first items only, used by the editor's preview aid (never saved)
+                'items' => $p->tracks->take(6)->map(fn ($t) => [
+                    'name' => $t->name ?: ($t->file?->name ?? 'Item'),
+                    'kind' => $t->source === 'file' && $t->file ? ($t->file->kind === 'image' ? 'image' : ($t->file->kind === 'video' ? 'video' : 'other')) : 'other',
+                    'src' => $t->source === 'file' && $t->file && in_array($t->file->kind, ['image', 'video'], true) ? route('files.preview', $t->file->id) : null,
+                ])->values()->all(),
+            ])->values()->all(),
             'maxZones' => (int) config('signage.max_custom_zones'),
             'min' => (int) config('signage.screen_min'),
             'max' => (int) config('signage.screen_max'),

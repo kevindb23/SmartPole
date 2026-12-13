@@ -15,6 +15,7 @@
     <div class="field le-num"><label for="le-h">Height (px)</label><input id="le-h" type="number" min="{{ config('signage.screen_min') }}" max="{{ config('signage.screen_max') }}" value="{{ $broadcast->screen_height }}"></div>
     <label class="le-check"><input type="checkbox" id="le-grid"> Grid</label>
     <label class="le-check"><input type="checkbox" id="le-snap" checked> Snap and guides</label>
+    <label class="le-check"><input type="checkbox" id="le-align-toggle"> Manual alignment</label>
   </div>
 
   <div class="le-main">
@@ -29,9 +30,10 @@
         <button type="button" class="btn secondary small" id="le-add"><x-icon name="plus"/>Add box</button>
       </div>
       <div class="le-group">
-        <h3>Playlists</h3>
-        <p class="muted">Drag a playlist onto a box.</p>
+        <h3>Preview playlists</h3>
+        <p class="muted">Drag onto a box to preview it while aligning. Choose the real playlists in the table below.</p>
         <div class="le-chips" id="le-playlists"></div>
+        <button type="button" class="btn secondary small" id="le-clear-pv"><x-icon name="x"/>Clear previews</button>
       </div>
       <div class="le-group" id="le-inspector" hidden>
         <h3>Selected box</h3>
@@ -62,12 +64,74 @@
           <button type="button" class="btn danger small" id="le-del"><x-icon name="trash"/>Delete</button>
         </div>
         <label class="le-check"><input type="checkbox" id="le-focus"> Focus this box</label>
-        <div class="field le-content"><label>Content</label>
-          <ul class="picked" id="le-content"></ul>
-          <div class="pick-add"><select id="le-add-pl" aria-label="Add a playlist to this box"><option value="">Choose a playlist</option></select><button type="button" class="btn secondary small" id="le-add-pl-btn"><x-icon name="plus"/>Add</button></div>
-        </div>
+        <label class="le-check"><input type="checkbox" id="le-az-on"> Manual alignment of the content</label>
       </div>
     </aside>
+  </div>
+
+  <div id="le-align-panel" class="le-align" hidden>
+    <h3>Manual alignment</h3>
+    <p class="muted">The selected box is a window onto its content. Drag the content (or use the wheel, arrow keys and the fields) to choose which part shows. Values are percentages of the content, so they work for any item size.</p>
+    <div class="le-az-src">
+      <label for="le-az-source">Preview source</label>
+      <input type="search" id="le-az-filter" placeholder="Filter files" aria-label="Filter preview source files">
+      <select id="le-az-source"></select>
+      <img id="le-az-thumb" class="le-az-thumb" alt="" hidden>
+      <span class="muted">Editor only, not saved. Remembered for this browser session.</span>
+    </div>
+    <div class="le-az-row">
+      <div class="le-az-stagewrap" id="le-az-stagewrap">
+        <div class="le-az-stage" id="le-az-stage" tabindex="0" aria-label="Content under the window. Drag to pan, wheel to zoom, arrow keys nudge by half a percent.">
+          <div class="le-az-content" id="le-az-content">
+            <video id="le-az-video" muted loop playsinline preload="auto" hidden></video>
+            <img id="le-az-img" alt="" draggable="false" hidden>
+            <div class="le-src sample" id="le-az-sample" hidden></div>
+          </div>
+          <div class="le-shade" data-s="t"></div><div class="le-shade" data-s="b"></div><div class="le-shade" data-s="l"></div><div class="le-shade" data-s="r"></div>
+          <div class="le-win" id="le-az-win"></div>
+          <div class="le-guides" id="le-az-guides"></div>
+        </div>
+        <div class="le-az-player" id="le-az-player">
+          <button type="button" class="btn secondary small" id="le-az-play"><x-icon name="play"/>Play</button>
+          <button type="button" class="btn secondary small" id="le-az-pause"><x-icon name="stop"/>Pause</button>
+          <input type="range" id="le-az-scrub" min="0" max="1" step="0.01" value="0" aria-label="Scrub the preview video">
+          <span class="muted" id="le-az-time">0:00 / 0:00</span>
+        </div>
+        <div class="le-az-err" id="le-az-err" hidden></div>
+      </div>
+      <div class="le-az-side">
+        <div class="field"><label for="le-az-zoom">Zoom</label>
+          <div class="le-az-zoomrow"><input id="le-az-zoom" type="range" min="1" max="8" step="0.01" value="1"><input id="le-az-zoomn" type="number" min="1" max="8" step="0.05" value="1"></div></div>
+        <div class="le-xywh le-az-two">
+          <div class="field"><label for="le-az-cx">Centre X (%)</label><input id="le-az-cx" type="number" min="0" max="100" step="0.5"></div>
+          <div class="field"><label for="le-az-cy">Centre Y (%)</label><input id="le-az-cy" type="number" min="0" max="100" step="0.5"></div>
+        </div>
+        <div class="le-tools">
+          <button type="button" class="btn secondary small" id="le-az-center"><x-icon name="check"/>Centre</button>
+          <button type="button" class="btn secondary small" id="le-az-fitw"><x-icon name="arrow-left"/>Fit width</button>
+          <button type="button" class="btn secondary small" id="le-az-reset"><x-icon name="refresh"/>Reset</button>
+        </div>
+        <div id="le-ref-wrap">
+          <p class="muted">The size of the content is not known (no file chosen), so a reference size is used.</p>
+          <div class="field"><label for="le-ref-size">Reference size</label>
+            <select id="le-ref-size"><option value="1920x1080">1920 x 1080</option><option value="1280x720">1280 x 720</option><option value="3840x2160">3840 x 2160</option><option value="custom">Custom</option></select></div>
+          <div class="le-xywh le-az-two">
+            <div class="field"><label for="le-ref-w">Width (px)</label><input id="le-ref-w" type="number" min="160" max="7680"></div>
+            <div class="field"><label for="le-ref-h">Height (px)</label><input id="le-ref-h" type="number" min="160" max="7680"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="muted le-info" id="le-az-info" aria-live="polite"></p>
+  </div>
+
+  <div id="le-table-wrap" class="le-table" hidden>
+    <h3>Boxes and playlists</h3>
+    <p class="muted">Each box plays the playlists chosen here. Loopback playlists play in a loop; advertising playlists interrupt at set intervals. Select a row to select the box.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Box</th><th>Size</th><th>Position</th><th>Playlists</th><th>Align</th><th>Focus</th><th class="actions-col"></th></tr></thead>
+      <tbody id="le-rows"></tbody>
+    </table></div>
   </div>
 
   <div class="le-actions">

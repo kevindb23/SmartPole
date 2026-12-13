@@ -9,7 +9,7 @@ class Broadcast extends Model
     protected $fillable = [
         'account_id', 'name', 'description', 'status', 'layout', 'version', 'timezone',
         'date_from', 'date_to', 'time_from', 'time_to', 'weekdays',
-        'layout_mode', 'screen_preset', 'screen_width', 'screen_height', 'custom_zones', 'focus_zone', 'focus_mode',
+        'layout_mode', 'screen_preset', 'screen_width', 'screen_height', 'custom_zones', 'focus_zone', 'focus_mode', 'reference_width', 'reference_height',
     ];
 
     /** Custom zone ids are stored in broadcast_zone_playlists.zone with this offset, so presets and custom layouts never clash. */

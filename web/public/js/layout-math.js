@@ -109,6 +109,22 @@
     return { x: p.x * t.sx + t.tx, y: p.y * t.sy + t.ty, w: p.w * t.sx, h: p.h * t.sy };
   }
 
-  var api = { MIN: MIN, clamp: clamp, round: round, fit: fit, snapMove: snapMove, snapResize: snapResize, resize: resize, align: align, toPixels: toPixels, focusTransform: focusTransform, placeZone: placeZone };
+
+  /* ---- Manual alignment (content panned and zoomed inside a zone). Same formulas as app/Support/LayoutMath.php ---- */
+  var ZOOM_MIN = 1, ZOOM_MAX = 8;
+  /** Content cw x ch px, zone zw x zh px, align {zoom, cx, cy} (percent of the content). cx and cy are clamped so the content covers the zone. */
+  function alignRects(cw, ch, zw, zh, a) {
+    var zoom = clamp(a.zoom === undefined ? 1 : a.zoom, ZOOM_MIN, ZOOM_MAX);
+    var cover = Math.max(zw / cw, zh / ch), s = cover * zoom, dw = cw * s, dh = ch * s;
+    var cx = a.cx === undefined ? 50 : a.cx, cy = a.cy === undefined ? 50 : a.cy;
+    var dx = Math.min(0, Math.max(zw - dw, zw / 2 - cx / 100 * dw));
+    var dy = Math.min(0, Math.max(zh - dh, zh / 2 - cy / 100 * dh));
+    return {
+      scale: s, zoom: zoom, cx: (zw / 2 - dx) / dw * 100, cy: (zh / 2 - dy) / dh * 100,
+      draw: { x: dx, y: dy, w: dw, h: dh }, source: { x: -dx / s, y: -dy / s, w: zw / s, h: zh / s }
+    };
+  }
+  function fitWidthZoom(cw, ch, zw, zh) { var cover = Math.max(zw / cw, zh / ch); return clamp((zw / cw) / cover, ZOOM_MIN, ZOOM_MAX); }
+  var api = { MIN: MIN, clamp: clamp, round: round, fit: fit, snapMove: snapMove, snapResize: snapResize, resize: resize, align: align, toPixels: toPixels, focusTransform: focusTransform, placeZone: placeZone, alignRects: alignRects, fitWidthZoom: fitWidthZoom, ZOOM_MIN: ZOOM_MIN, ZOOM_MAX: ZOOM_MAX };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; } else { root.LayoutMath = api; }
 })(typeof window !== 'undefined' ? window : this);

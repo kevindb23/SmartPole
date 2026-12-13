@@ -65,7 +65,7 @@ Returns what to play (`Cache-Control: no-store`):
   "zones":[{"index":0,"name":"Main","rect":[0,0,100,100],"x":0,"y":0,"w":100,"h":100,"z":0,"fit":"cover","loopback":[],"advertising":[]},
            {"index":1,"name":"Offer","rect":[30,30,40,40],"x":30,"y":30,"w":40,"h":40,"z":1,"fit":"contain","loopback":[PLAYLIST],"advertising":[]}]}
 ```
-Rendering rules, focus scaling formulas and test cases: `docs/PLAYER_CUSTOM_LAYOUTS.md`. In short: pixels = percent / 100 x canvas; draw by ascending `z`; with focus `fit` the canvas is scaled by `min(Dw/fw, Dh/fh)`, with `center` by `max(Dw/W, Dh/H)`, and the focus zone is centred on the display.
+Manual alignment: each zone also has `align:{enabled,zoom,cx,cy}` (zoom 1 to 8, cx/cy percent of the content; draw rectangle = cover scale x zoom, content point cx/cy at the zone centre, clamped to cover); see PLAYER_CUSTOM_LAYOUTS.md section 8. `fit` is ignored while `align.enabled`. Rendering rules, focus scaling formulas and test cases: `docs/PLAYER_CUSTOM_LAYOUTS.md`. In short: pixels = percent / 100 x canvas; draw by ascending `z`; with focus `fit` the canvas is scaled by `min(Dw/fw, Dh/fh)`, with `center` by `max(Dw/W, Dh/H)`, and the focus zone is centred on the display.
 
 - PLAYLIST = `{"id","name","mix":false,"tracks":[TRACK]}`; if `mix` is true shuffle track order per loop.
 - TRACK = `{id, source: file|url|widget, name, type, duration, resume, mute_others, interval_min, date_from, date_to, time_from, time_to, weekdays, + uuid | url | widget}`.

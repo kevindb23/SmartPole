@@ -6,6 +6,7 @@ use App\Models\Broadcast;
 use App\Models\Device;
 use App\Models\MediaFile;
 use App\Models\Playlist;
+use App\Support\LayoutMath;
 
 class ManifestBuilder
 {
@@ -55,6 +56,7 @@ class ManifestBuilder
                 'x' => $d['x'], 'y' => $d['y'], 'w' => $d['w'], 'h' => $d['h'],
                 'z' => $d['z'],
                 'fit' => $d['fit'],
+                'align' => $d['align'],
                 'loopback' => $loop,
                 'advertising' => $adv,
             ];
@@ -102,6 +104,7 @@ class ManifestBuilder
                     'id' => (int) $z['id'], 'name' => (string) ($z['name'] ?? 'Zone'),
                     'x' => round((float) $z['x'], 3), 'y' => round((float) $z['y'], 3), 'w' => round((float) $z['w'], 3), 'h' => round((float) $z['h'], 3),
                     'z' => (int) ($z['z'] ?? 0), 'fit' => (string) ($z['fit'] ?? 'contain'),
+                    'align' => $this->align($z['align'] ?? null),
                 ];
             }
 
@@ -111,10 +114,26 @@ class ManifestBuilder
         $layout = $layouts[$broadcast->layout] ?? $layouts['full'];
         $out = [];
         foreach ($layout['zones'] as $i => $r) {
-            $out[] = ['id' => $i, 'name' => 'Zone '.($i + 1), 'x' => (float) $r[0], 'y' => (float) $r[1], 'w' => (float) $r[2], 'h' => (float) $r[3], 'z' => 0, 'fit' => 'contain'];
+            $out[] = ['id' => $i, 'name' => 'Zone '.($i + 1), 'x' => (float) $r[0], 'y' => (float) $r[1], 'w' => (float) $r[2], 'h' => (float) $r[3], 'z' => 0, 'fit' => 'contain', 'align' => LayoutMath::defaultAlign()];
         }
 
         return $out;
+    }
+
+    /** Manual alignment of content in a zone; missing or invalid data means disabled, centred, zoom 1. */
+    private function align($a): array
+    {
+        $d = LayoutMath::defaultAlign();
+        if (! is_array($a)) {
+            return $d;
+        }
+
+        return [
+            'enabled' => (bool) ($a['enabled'] ?? false),
+            'zoom' => round(min(LayoutMath::ZOOM_MAX, max(LayoutMath::ZOOM_MIN, (float) ($a['zoom'] ?? 1))), 3),
+            'cx' => round(min(100.0, max(0.0, (float) ($a['cx'] ?? 50))), 3),
+            'cy' => round(min(100.0, max(0.0, (float) ($a['cy'] ?? 50))), 3),
+        ];
     }
 
     /** uuids of the files in this device's playing manifest. */

@@ -61,4 +61,27 @@ near(t.sx, 0.5); near(t.sy, 0.5);
 t = M.focusTransform(1000, 1000, { x: 0, y: 0, w: 20, h: 20 }, 300, 200, 'fit');
 p = M.placeZone({ x: 0, y: 0, w: 20, h: 20 }, 1000, 1000, t);
 near(p.x + p.w / 2, 150); near(p.y + p.h / 2, 100); near(p.h, 200);
+// ---- manual alignment: 1920x1080 content in a 400x900 zone (vectors shared with the PHP tests and the player spec)
+let a = M.alignRects(1920, 1080, 400, 900, { zoom: 1, cx: 50, cy: 50 });
+near(a.scale, 0.8333, 0.0001); near(a.draw.w, 1600); near(a.draw.h, 900); near(a.draw.x, -600); near(a.draw.y, 0);
+near(a.source.x, 720); near(a.source.w, 480); near(a.source.h, 1080); near(a.cx, 50);
+a = M.alignRects(1920, 1080, 400, 900, { zoom: 1, cx: 0, cy: 50 });      // left edge: clamped
+near(a.draw.x, 0); near(a.source.x, 0); near(a.cx, 12.5);
+a = M.alignRects(1920, 1080, 400, 900, { zoom: 1, cx: 100, cy: 50 });    // right edge: clamped
+near(a.draw.x, -1200); near(a.source.x, 1440); near(a.cx, 87.5);
+a = M.alignRects(1920, 1080, 400, 900, { zoom: 2, cx: 50, cy: 50 });
+near(a.scale, 1.6667, 0.0001); near(a.draw.w, 3200); near(a.draw.h, 1800); near(a.draw.x, -1400); near(a.draw.y, -450);
+near(a.source.x, 840); near(a.source.y, 270); near(a.source.w, 240); near(a.source.h, 540);
+a = M.alignRects(1920, 1080, 400, 900, { zoom: 20, cx: 50, cy: 50 });   // zoom is limited to 8
+near(a.zoom, 8);
+a = M.alignRects(1920, 1080, 400, 900, { zoom: 0.2, cx: 50, cy: 50 });  // and never below 1 (always covers)
+near(a.zoom, 1);
+// other aspect ratios: 4:3 picture in a wide zone, covering by width
+a = M.alignRects(1600, 1200, 1000, 400, { zoom: 1, cx: 50, cy: 0 });
+near(a.scale, 0.625); near(a.draw.w, 1000); near(a.draw.h, 750); near(a.draw.y, 0); near(a.source.h, 640);
+a = M.alignRects(1600, 1200, 1000, 400, { zoom: 1, cx: 50, cy: 100 });
+near(a.draw.y, -350); near(a.source.y, 560);
+// fit width: only 1 is possible when the zone is covered by height, and never below 1
+near(M.fitWidthZoom(1920, 1080, 400, 900), 1); near(M.fitWidthZoom(1600, 1200, 1000, 400), 1);
+console.log('manual alignment: all checks passed');
 console.log('layout-math: all checks passed');

@@ -193,6 +193,195 @@ class CustomLayoutTest extends FeatureTestCase
         $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'status']))->assertDontSee('layout-editor.js', false);
     }
 
+    public function test_editor_has_the_boxes_table_and_a_preview_only_playlist_panel(): void
+    {
+        $s = $this->scenario();
+        $html = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk()->getContent();
+        $this->assertStringContainsString('id="le-rows"', $html);
+        $this->assertStringContainsString('Boxes and playlists', $html);
+        $this->assertStringContainsString('<h3>Preview playlists</h3>', $html);
+        $this->assertStringContainsString('Drag onto a box to preview it while aligning. Choose the real playlists in the table below.', $html);
+        $this->assertStringContainsString('id="le-clear-pv"', $html);
+        $this->assertStringNotContainsString('le-add-pl', $html, 'the inspector no longer assigns content');
+    }
+
+    /** The drag and drop preview aid lives in memory only: it must not call the server or touch the assignment. */
+    public function test_preview_code_has_no_save_path(): void
+    {
+        $js = file_get_contents(public_path('js/layout-editor.js'));
+        $start = strpos($js, '/* ---------- preview playlists');
+        $end = strpos($js, '/* ---------- start ----------');
+        $this->assertNotFalse($start);
+        $block = substr($js, $start, $end - $start);
+        foreach (['fetch(', 'XMLHttpRequest', 'saveUrl', '.push(', 'commit(', 'st.zones', 'setAssigned'] as $needle) {
+            $this->assertStringNotContainsString($needle, $block, "preview code must not use $needle");
+        }
+        // it may read the real assignment (for the label) but never write it
+        $this->assertDoesNotMatchRegularExpression('/\\.(loopback|advertising)\\s*=[^=]/', $block);
+        // the drop handler only starts a preview
+        $this->assertMatchesRegularExpression('/data\.type === \'playlist\'.*?setPreview\(/s', $js);
+        $this->assertStringNotContainsString('addContent', $js);
+    }
+
+    public function test_assigning_by_table_fields_reaches_the_manifest(): void
+    {
+        $s = $this->scenario();
+        $ad = $this->playlist($s['owner'], 'advertising', ['name' => 'Promo']);
+        $this->urlTrack($ad, ['name' => 'Offer', 'interval_min' => 5]);
+        $s['b']->update(['status' => 'playing', 'version' => 1]);
+        $p = $this->payload();
+        $p['zones'][0]['loopback'] = [$s['pl']->id];     // what the table's Playlists cell sends
+        $p['zones'][1]['advertising'] = [$ad->id];
+        $this->save($s, $p)->assertOk();
+
+        $r = $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->assertOk();
+        $this->assertSame($s['pl']->id, $r->json('broadcast.zones.0.loopback.0.id'));
+        $this->assertCount(2, $r->json('broadcast.zones.0.loopback.0.tracks'));
+        $this->assertSame([], $r->json('broadcast.zones.0.advertising'));
+        $this->assertSame($ad->id, $r->json('broadcast.zones.1.advertising.0.id'));
+        $this->assertSame('Offer', $r->json('broadcast.zones.1.advertising.0.tracks.0.name'));
+        $this->assertSame([], $r->json('broadcast.zones.1.loopback'));
+
+        // clearing a cell ("None") removes the assignment
+        $p['zones'][0]['loopback'] = [];
+        $this->save($s, $p)->assertOk();
+        $r = $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->assertOk();
+        $this->assertSame([], $r->json('broadcast.zones.0.loopback'));
+
+        // an old saved layout (no loopback/advertising keys at all) still loads
+        $s['b']->update(['custom_zones' => [['id' => 0, 'name' => 'Old', 'x' => 0, 'y' => 0, 'w' => 100, 'h' => 100]]]);
+        $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk();
+    }
+
+    public function test_manual_alignment_is_validated_saved_and_sent_to_the_player(): void
+    {
+        $s = $this->scenario();
+        $s['b']->update(['status' => 'playing', 'version' => 1]);
+        $p = $this->payload(['screen_preset' => 'custom', 'screen_width' => 400, 'screen_height' => 900, 'reference_width' => 1280, 'reference_height' => 720]);
+        $p['zones'] = [['id' => 0, 'name' => 'Video', 'x' => 0, 'y' => 0, 'w' => 100, 'h' => 100, 'align' => ['enabled' => true, 'zoom' => 2.5, 'cx' => 30, 'cy' => 60]]];
+        $this->save($s, $p)->assertOk();
+
+        $b = $s['b']->fresh();
+        $this->assertSame([1280, 720], [$b->reference_width, $b->reference_height]);
+        $this->assertTrue($b->custom_zones[0]['align']['enabled']);
+        $r = $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->assertOk();
+        $this->assertEquals(['enabled' => true, 'zoom' => 2.5, 'cx' => 30, 'cy' => 60], $r->json('broadcast.zones.0.align'));
+
+        // the editor gets the saved alignment back
+        $ed = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$b, 'tab' => 'content']))->viewData('editor');
+        $this->assertEquals(2.5, $ed['customZones'][0]['align']['zoom']);
+        $this->assertSame(1280, $ed['refW']);
+
+        // ranges and types
+        foreach ([['zoom' => 0.5], ['zoom' => 9], ['cx' => -1], ['cx' => 101], ['cy' => 120], ['enabled' => 'maybe'], ['zoom' => 'big']] as $bad) {
+            $q = $p;
+            $q['zones'][0]['align'] = array_merge($p['zones'][0]['align'], $bad);
+            $this->save($s, $q)->assertStatus(422);
+        }
+        $q = $p;
+        $q['reference_width'] = 50;
+        $this->save($s, $q)->assertStatus(422);
+    }
+
+    public function test_layouts_without_alignment_load_and_play_with_it_disabled(): void
+    {
+        $s = $this->scenario();
+        $s['b']->update(['status' => 'playing', 'version' => 1, 'layout_mode' => 'custom', 'custom_zones' => [['id' => 0, 'name' => 'Old', 'x' => 0, 'y' => 0, 'w' => 100, 'h' => 100]]]);
+        $r = $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->assertOk();
+        $this->assertEquals(['enabled' => false, 'zoom' => 1, 'cx' => 50, 'cy' => 50], $r->json('broadcast.zones.0.align'));
+        // presets carry a disabled alignment too
+        $s['b']->update(['layout_mode' => 'preset', 'layout' => 'full']);
+        $r = $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->assertOk();
+        $this->assertFalse($r->json('broadcast.zones.0.align.enabled'));
+        $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk();
+    }
+
+    public function test_alignment_maths_vectors(): void
+    {
+        // 1920x1080 content in a 400x900 zone
+        $a = LayoutMath::alignRects(1920, 1080, 400, 900, ['zoom' => 1, 'cx' => 50, 'cy' => 50]);
+        $this->assertEqualsWithDelta(0.83333, $a['scale'], 1e-4);
+        $this->assertEqualsWithDelta(1600, $a['draw']['w'], 1e-6);
+        $this->assertEqualsWithDelta(900, $a['draw']['h'], 1e-6);
+        $this->assertEqualsWithDelta(-600, $a['draw']['x'], 1e-6);
+        $this->assertEqualsWithDelta(720, $a['source']['x'], 1e-6);
+        $this->assertEqualsWithDelta(480, $a['source']['w'], 1e-6);
+        $this->assertEqualsWithDelta(1080, $a['source']['h'], 1e-6);
+
+        $left = LayoutMath::alignRects(1920, 1080, 400, 900, ['zoom' => 1, 'cx' => 0, 'cy' => 50]);
+        $this->assertEqualsWithDelta(0, $left['draw']['x'], 1e-6);
+        $this->assertEqualsWithDelta(12.5, $left['cx'], 1e-6, 'cx is clamped so the content covers the zone');
+        $right = LayoutMath::alignRects(1920, 1080, 400, 900, ['zoom' => 1, 'cx' => 100, 'cy' => 50]);
+        $this->assertEqualsWithDelta(1440, $right['source']['x'], 1e-6);
+        $this->assertEqualsWithDelta(87.5, $right['cx'], 1e-6);
+
+        $z2 = LayoutMath::alignRects(1920, 1080, 400, 900, ['zoom' => 2, 'cx' => 50, 'cy' => 50]);
+        $this->assertEqualsWithDelta(3200, $z2['draw']['w'], 1e-6);
+        $this->assertEqualsWithDelta(-1400, $z2['draw']['x'], 1e-6);
+        $this->assertEqualsWithDelta(-450, $z2['draw']['y'], 1e-6);
+        $this->assertEqualsWithDelta(840, $z2['source']['x'], 1e-6);
+        $this->assertEqualsWithDelta(270, $z2['source']['y'], 1e-6);
+        $this->assertEqualsWithDelta(240, $z2['source']['w'], 1e-6);
+        $this->assertEqualsWithDelta(540, $z2['source']['h'], 1e-6);
+
+        $this->assertEqualsWithDelta(8, LayoutMath::alignRects(1920, 1080, 400, 900, ['zoom' => 20])['zoom'], 1e-9);
+        $this->assertEqualsWithDelta(1, LayoutMath::alignRects(1920, 1080, 400, 900, ['zoom' => 0.2])['zoom'], 1e-9);
+
+        // 4:3 picture in a wide zone covers by width and pans vertically; the same percentages work for any size
+        $top = LayoutMath::alignRects(1600, 1200, 1000, 400, ['zoom' => 1, 'cx' => 50, 'cy' => 0]);
+        $this->assertEqualsWithDelta(0, $top['draw']['y'], 1e-6);
+        $this->assertEqualsWithDelta(640, $top['source']['h'], 1e-6);
+        $bottom = LayoutMath::alignRects(1600, 1200, 1000, 400, ['zoom' => 1, 'cx' => 50, 'cy' => 100]);
+        $this->assertEqualsWithDelta(560, $bottom['source']['y'], 1e-6);
+        // same percentages, another content size (mixed playlist): 1280x720 video, still covers
+        $mixed = LayoutMath::alignRects(1280, 720, 400, 900, ['zoom' => 1, 'cx' => 50, 'cy' => 50]);
+        $this->assertEqualsWithDelta(1600, $mixed['draw']['w'], 1e-6);
+        $this->assertEqualsWithDelta(320, $mixed['source']['w'], 1e-6);
+
+        $this->assertEqualsWithDelta(1.0, LayoutMath::fitWidthZoom(1920, 1080, 400, 900), 1e-9);
+    }
+
+    public function test_editor_has_the_manual_alignment_controls(): void
+    {
+        $s = $this->scenario();
+        $html = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk()->getContent();
+        foreach (['id="le-align-toggle"', 'id="le-align-panel"', 'id="le-az-zoom"', 'id="le-az-reset"', 'id="le-az-center"', 'id="le-az-fitw"', 'id="le-az-cx"', 'id="le-az-cy"', 'id="le-ref-size"', 'Manual alignment'] as $needle) {
+            $this->assertStringContainsString($needle, $html, $needle);
+        }
+    }
+
+    public function test_alignment_panel_has_a_real_preview_source_video_and_player_controls(): void
+    {
+        $s = $this->scenario();
+        $file = $this->mediaFile($s['owner'], ['name' => 'clip.mp4']);
+        $html = $this->actingAs($s['owner'])->get(route('broadcasts.show', [$s['b'], 'tab' => 'content']))->assertOk()->getContent();
+        foreach (['id="le-az-source"', 'id="le-az-filter"', '<video id="le-az-video"', 'id="le-az-img"', 'id="le-az-play"', 'id="le-az-pause"', 'id="le-az-scrub"', 'id="le-az-time"', 'id="le-az-err"', 'id="le-ref-wrap"'] as $needle) {
+            $this->assertStringContainsString($needle, $html, $needle);
+        }
+        $this->assertStringContainsString('muted loop playsinline', $html);
+        $this->assertStringContainsString(route('files.preview', $file->id, false), str_replace('\\/', '/', $html), 'account files are offered as preview sources');
+
+        $js = file_get_contents(public_path('js/layout-editor.js'));
+        foreach (['videoWidth', 'videoHeight', 'naturalWidth', 'naturalHeight', 'loadedmetadata', 'sessionStorage'] as $needle) {
+            $this->assertStringContainsString($needle, $js, $needle);
+        }
+        $this->assertStringNotContainsString('le-az-save', $js);
+    }
+
+    public function test_preview_url_supports_range_for_own_files_and_hides_other_accounts(): void
+    {
+        $s = $this->scenario();
+        $file = $this->mediaFile($s['owner'], ['name' => 'clip.mp4']);
+        $bytes = $this->mp4Bytes();
+        $r = $this->actingAs($s['owner'])->get(route('files.preview', $file->id), ['Range' => 'bytes=0-9'])->assertStatus(206);
+        $this->assertSame('bytes', $r->headers->get('Accept-Ranges'));
+        $this->assertSame('bytes 0-9/'.strlen($bytes), $r->headers->get('Content-Range'));
+        $this->assertSame('video/mp4', $r->headers->get('Content-Type'));
+
+        $other = $this->owner();
+        $this->actingAs($other)->get(route('files.preview', $file->id))->assertNotFound();
+    }
+
     public function test_layout_math_focus(): void
     {
         $zone = ['x' => 30.0, 'y' => 30.0, 'w' => 40.0, 'h' => 40.0];

@@ -590,3 +590,55 @@ tbody td .badge, tbody td .btn { font-weight: 500; }
 .breadcrumb li:last-child > .crumb-text { max-width: 100%; }
 .breadcrumb .crumb-sep { flex: none; }
 @media (max-width: 600px) { .breadcrumb li > a, .breadcrumb li > .crumb-text { max-width: 12ch; } .breadcrumb li:last-child > .crumb-text { max-width: 100%; } }
+.le-table { margin-top: 16px; }
+.le-table h3 { margin: 0 0 4px; }
+.le-table td input[type="text"] { width: 100%; min-width: 120px; }
+.le-table td input[type="radio"] { width: auto; min-height: 0; }
+.le-table td .picked { min-height: 0; margin-bottom: 6px; }
+.le-table td .pick-add select { min-width: 140px; }
+.le-table tr.sel td { background: var(--accent-tint); }
+.le-table tr { cursor: pointer; }
+.le-pvi { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: #2b3236; z-index: 1; overflow: hidden; display: flex; align-items: flex-end; }
+.le-pvi img, .le-pvi video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.le-pvc { position: relative; background: rgba(0, 0, 0, 0.7); color: #fff; font-size: 12px; padding: 2px 6px; width: 100%; }
+.le-pvl { position: absolute; left: 0; top: 0; z-index: 2; background: #a8281e; color: #fff; font-size: 11px; padding: 1px 6px; }
+.le-h { z-index: 5; }
+
+/* ---- Manual alignment (window onto content) ---- */
+.le-align { margin-top: 16px; }
+.le-align h3 { margin: 0 0 4px; }
+.le-az-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.le-az-stagewrap { background: #eef0f1; padding: 12px; flex: 1 1 700px; min-width: 0; overflow: hidden; }
+.le-az-src { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.le-az-src select { min-width: 260px; max-width: 100%; }
+.le-az-src input[type="search"] { width: 160px; }
+.le-az-thumb { width: 48px; height: 32px; object-fit: cover; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.le-az-content { position: absolute; background: #cfe3df; }
+.le-az-content video, .le-az-content img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.le-az-content .le-src { left: 0; top: 0; width: 100%; height: 100%; }
+.le-shade { position: absolute; background: rgba(255, 255, 255, 0.65); pointer-events: none; z-index: 1; }
+.le-az-player { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.le-az-player input[type="range"] { flex: 1; min-height: 32px; padding: 0; }
+.le-az-err { margin-top: 8px; padding: 6px 10px; background: #fdecea; color: #8a1c14; border: 1px solid #e5b4af; }
+.le-az-stage { position: relative; overflow: hidden; background: #f7f8f8; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8); cursor: grab; touch-action: none; outline: 0; max-width: 100%; }
+.le-az-stage.grabbing { cursor: grabbing; }
+.le-az-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.le-az-side { flex: 1 1 260px; min-width: 240px; max-width: 360px; }
+.le-az-zoomrow { display: flex; gap: 8px; align-items: center; }
+.le-az-zoomrow input[type="range"] { flex: 1; min-height: 32px; padding: 0; }
+.le-az-zoomrow input[type="number"] { width: 84px; }
+.le-az-two { grid-template-columns: 1fr 1fr; }
+.le-src { position: absolute; overflow: hidden; background: #cfe3df; pointer-events: none; }
+.le-src img, .le-src video { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: fill; }
+.le-src.sample i { position: absolute; background: #9fbfb9; }
+.le-src.sample i.v { top: 0; bottom: 0; width: 1px; }
+.le-src.sample i.h { left: 0; right: 0; height: 1px; }
+.le-src.sample b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #0b6a5e; color: #fff; font-weight: 500; font-size: 13px; padding: 3px 8px; white-space: nowrap; }
+.le-src.ghost { opacity: 0.35; }
+.le-win { position: absolute; overflow: hidden; outline: 2px solid var(--accent); outline-offset: -2px; background: transparent; pointer-events: none; z-index: 2; }
+.le-az-stage .le-guides { z-index: 5; }
+.le-crop { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; }
+.le-box.aligned .le-dim, .le-box.aligned .le-sum { display: none; }
+.le-box.aligned .le-name { position: relative; z-index: 1; background: rgba(255, 255, 255, 0.85); align-self: flex-start; padding: 0 4px; }
+.le-box.aligned .le-tag { z-index: 3; }
+.le-az-player[hidden], .le-az-err[hidden], #le-ref-wrap[hidden], .le-az-thumb[hidden] { display: none; }
