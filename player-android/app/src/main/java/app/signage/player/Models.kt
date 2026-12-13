@@ -25,6 +25,11 @@ data class Track(
     val url: String?,
     val widgetType: String?,
     val widget: JSONObject?,
+    val muted: Boolean = false,
+    val volume: Int = 100,
+    val fadeInMs: Long = 0,
+    val fadeOutMs: Long = 0,
+    val clips: List<Clip> = emptyList(),
 )
 
 data class PlaylistM(val id: Int, val name: String, val mix: Boolean, val tracks: List<Track>)
@@ -33,7 +38,7 @@ data class PlaylistM(val id: Int, val name: String, val mix: Boolean, val tracks
 /** Manual alignment of the content inside a zone (custom layouts). */
 data class Align(val zoom: Float, val cx: Float, val cy: Float)
 
-data class Zone(val index: Int, val rect: FloatArray, val loop: List<PlaylistM>, val ads: List<PlaylistM>, val z: Int = 0, val fit: String = "contain", val align: Align? = null)
+data class Zone(val index: Int, val rect: FloatArray, val loop: List<PlaylistM>, val ads: List<PlaylistM>, val z: Int = 0, val fit: String = "contain", val align: Align? = null, val audio: ZoneAudio? = null)
 
 data class ScheduleM(
     val dateFrom: String?, val dateTo: String?, val timeFrom: String?, val timeTo: String?,
@@ -88,6 +93,7 @@ data class Manifest(
                             z.optJSONObject("align")?.takeIf { it.optBoolean("enabled", false) }?.let {
                                 Align(it.optDouble("zoom", 1.0).toFloat().coerceIn(1f, 8f), it.optDouble("cx", 50.0).toFloat().coerceIn(0f, 100f), it.optDouble("cy", 50.0).toFloat().coerceIn(0f, 100f))
                             },
+                            zoneAudio(z.optJSONObject("audio")),
                         )
                     )
                 }
@@ -102,6 +108,24 @@ data class Manifest(
                 files.add(FileSpec(f.getString("uuid"), f.getLong("size"), f.getString("sha256").lowercase()))
             }
             return Manifest(o.getString("version"), o.optInt("revision", 0), o.optString("action", "stop"), b?.str("name"), b?.str("layout"), zones, sw, sh, fz, fm, sched, files)
+        }
+
+        /** The box audio track, or null when absent or without a file. */
+        private fun zoneAudio(a: JSONObject?): ZoneAudio? {
+            val uuid = a?.str("uuid") ?: return null
+            return ZoneAudio(uuid, (a.optDouble("offset", 0.0).coerceAtLeast(0.0) * 1000).toLong(), a.optInt("volume", 100).coerceIn(0, 100), a.optBoolean("loop", false), a.optBoolean("muteVideo", false))
+        }
+
+        private fun clips(a: JSONArray?): List<Clip> {
+            val out = ArrayList<Clip>()
+            if (a == null) return out
+            for (i in 0 until a.length()) {
+                val c = a.optJSONObject(i) ?: continue
+                val s = (c.optDouble("start", 0.0).coerceAtLeast(0.0) * 1000).toLong()
+                val e = (c.optDouble("end", 0.0).coerceAtLeast(0.0) * 1000).toLong()
+                if (e - s >= MediaEdit.MIN_CLIP_MS) out.add(Clip(s, e, MediaEdit.speedOf(c.optDouble("speed", 1.0).toFloat()), c.str("uuid")))
+            }
+            return out
         }
 
         private fun playlists(a: JSONArray?): List<PlaylistM> {
@@ -120,6 +144,9 @@ data class Manifest(
                             t.optInt("duration", 0), t.optBoolean("resume", false), t.optBoolean("mute_others", false),
                             t.optInt("interval_min", 0), t.str("date_from"), t.str("date_to"), t.str("time_from"), t.str("time_to"),
                             t.optInt("weekdays", 127), t.str("uuid"), t.str("url"), w?.str("type"), w?.optJSONObject("config"),
+                            t.optBoolean("muted", false), t.optInt("volume", 100).coerceIn(0, 100),
+                            (t.optDouble("fadeIn", 0.0).coerceIn(0.0, 30.0) * 1000).toLong(), (t.optDouble("fadeOut", 0.0).coerceIn(0.0, 30.0) * 1000).toLong(),
+                            clips(t.optJSONArray("clips")),
                         )
                     )
                 }

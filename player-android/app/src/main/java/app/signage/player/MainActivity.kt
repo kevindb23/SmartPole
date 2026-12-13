@@ -178,6 +178,17 @@ class MainActivity : Activity() {
             }
         }
         menu.addView(menuOverlay, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(16) })
+        // lets the device leave this launcher: Android's own home-app picker
+        val menuHome = flatButton("Choose home app").apply {
+            setOnClickListener {
+                try {
+                    startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+                } catch (e: Exception) {
+                    try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (e2: Exception) { menuError.text = "Open Settings > Apps > Default apps > Home app" }
+                }
+            }
+        }
+        menu.addView(menuHome, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
         return menu
     }
 

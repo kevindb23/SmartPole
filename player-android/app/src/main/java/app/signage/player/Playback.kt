@@ -35,6 +35,10 @@ class Playback(private val ctx: Context, private val container: ZonesLayout, pri
         if (m == null || !m.isPlay) return
         val tz = m.schedule?.timezone ?: "UTC"
         zones = m.zones.map { ZoneController(ctx, it, tz, this) }
+        Dbg.log("layout: screen ${m.screenW.toInt()}x${m.screenH.toInt()} focus=${m.focusZone}/${m.focusMode} schedule=${m.schedule != null}")
+        m.zones.forEach { z ->
+            Dbg.log("zone ${z.index} rect=${z.rect.joinToString(",")} z=${z.z} fit=${z.fit} align=${z.align?.let { "${it.zoom}/${it.cx}/${it.cy}" } ?: "off"} loop=${z.loop.sumOf { it.tracks.size }} ads=${z.ads.sumOf { it.tracks.size }}")
+        }
         val fz = m.zones.firstOrNull { it.index == m.focusZone }
         container.setCanvas(m.screenW, m.screenH, fz?.rect, if (fz != null) m.focusMode else "none")
         zones.forEach { container.addZone(it.view, it.zone.rect, it.zone.z) }

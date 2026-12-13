@@ -17,6 +17,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -50,6 +51,20 @@ class ZoneController(
     private var contentW = 0f
     private var contentH = 0f
     private val overlay = FrameLayout(ctx).apply { visibility = View.GONE }
+    /** Box audio track (custom layouts), its own player. Null when the box has none. */
+    private val audioExo: ExoPlayer? = zone.audio?.let { ExoPlayer.Builder(ctx).build() }
+    private var audioStartAt = 0L
+    private var audioStarted = false
+    /** Clamped clips of the playing item; empty when the item plays as one file. */
+    private var curClips: List<Clip> = emptyList()
+    private val fadeLoop = object : Runnable {
+        override fun run() {
+            val t = playing ?: return
+            applyVolume()
+            if (t.type == "video") playerView.alpha = fadeOf(t)
+            view.postDelayed(this, 100)
+        }
+    }
     private var webView: WebView? = null
     private var widget: Widget? = null
 
@@ -84,6 +99,8 @@ class ZoneController(
                 }
             }
 
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { applySpeed() }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && playing != null) onEnded()
             }
@@ -100,15 +117,75 @@ class ZoneController(
         active = a
         if (a) {
             loop = emptyList(); idx = -1; current = null; ad = null; retryAt = 0
+            audioStarted = false
+            audioStartAt = System.currentTimeMillis() + (zone.audio?.offsetMs ?: 0L)
         } else {
             stopRender()
+            stopBoxAudio()
             playing = null; current = null; ad = null; savedTrack = null
         }
     }
 
     fun applyVolume() {
-        val muted = host.mutedBy != null && host.mutedBy != zone.index
-        exo.volume = if (muted) 0f else 1f
+        val mutedByOther = host.mutedBy != null && host.mutedBy != zone.index
+        exo.volume = if (mutedByOther) 0f else videoVolume()
+        audioExo?.volume = if (mutedByOther) 0f else (zone.audio?.volume ?: 100) / 100f
+    }
+
+    /** Sound of the playing item: its mute, volume and fade, and the box's mute-video flag. */
+    private fun videoVolume(): Float {
+        val t = playing ?: return 1f
+        return MediaEdit.itemVolume(t.muted, t.volume, t.type == "video", zone.audio?.muteVideo == true, fadeOf(t))
+    }
+
+    /** Fade gain 0..1 of the playing item right now. */
+    private fun fadeOf(t: Track): Float {
+        if (t.fadeInMs <= 0L && t.fadeOutMs <= 0L) return 1f
+        val len = if (curClips.isNotEmpty()) MediaEdit.totalPlayMs(curClips) else t.duration * 1000L
+        return MediaEdit.fadeGain(playPosMs(), len, t.fadeInMs, t.fadeOutMs)
+    }
+
+    /** Position on the edited timeline of the playing item, in ms. */
+    private fun playPosMs(): Long {
+        val t = playing ?: return 0L
+        if (t.type != "video" && t.type != "audio") return System.currentTimeMillis() - startedAt + baseOffset
+        if (curClips.isEmpty()) return exo.currentPosition
+        val i = exo.currentMediaItemIndex.coerceIn(0, curClips.lastIndex)
+        return MediaEdit.prefixMs(curClips, i) + (exo.currentPosition / MediaEdit.speedOf(curClips[i].speed)).toLong()
+    }
+
+    /** Speed of the clip being played (or normal speed for a whole file). */
+    private fun applySpeed() {
+        if (curClips.isEmpty()) { exo.playbackParameters = PlaybackParameters.DEFAULT; return }
+        val i = exo.currentMediaItemIndex.coerceIn(0, curClips.lastIndex)
+        exo.playbackParameters = PlaybackParameters(curClips[i].speed)
+    }
+
+    private fun clipItem(f: File, c: Clip): MediaItem = MediaItem.Builder()
+        .setUri(Uri.fromFile(f))
+        .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(c.startMs).setEndPositionMs(c.endMs).build())
+        .build()
+
+    /** Box audio: starts at its offset after the zone is switched on, pauses during advertising, loops if asked. */
+    private fun tickBoxAudio(now: Long) {
+        val a = zone.audio ?: return
+        val ae = audioExo ?: return
+        if (!audioStarted) {
+            if (now < audioStartAt) return
+            audioStarted = true
+            val f = host.files.file(a.uuid)
+            if (f == null) { Dbg.log("zone ${zone.index}: box audio file missing"); return }
+            ae.repeatMode = if (a.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            ae.setMediaItem(MediaItem.fromUri(Uri.fromFile(f)))
+            ae.prepare()
+        }
+        applyVolume()
+        ae.playWhenReady = ad == null
+    }
+
+    private fun stopBoxAudio() {
+        audioExo?.let { it.stop(); it.clearMediaItems() }
+        audioStarted = false
     }
 
     private fun file(t: Track): File? = t.uuid?.let { host.files.file(it) }
@@ -124,6 +201,7 @@ class ZoneController(
 
     fun tick(now: Long) {
         if (!active) return
+        tickBoxAudio(now)
         if (ad == null) {
             val due = zone.ads.flatMap { it.tracks }.firstOrNull {
                 it.intervalMin > 0 && eligible(it) && now - (host.adLast[it.id] ?: 0L) >= it.intervalMin * 60_000L
@@ -137,10 +215,7 @@ class ZoneController(
         if (endsAt > 0 && now >= endsAt) onEnded()
     }
 
-    private fun elapsed(now: Long): Long {
-        val p = playing ?: return 0
-        return if (p.type == "video" || p.type == "audio") exo.currentPosition else baseOffset + (now - startedAt)
-    }
+    private fun elapsed(now: Long): Long = playPosMs()
 
     private fun startAd(t: Track, now: Long) {
         if (current != null && playing === current && t.resume) {
@@ -149,6 +224,7 @@ class ZoneController(
         stopRender()
         host.adLast[t.id] = now
         ad = t
+        audioExo?.playWhenReady = false
         host.setMutedBy(if (t.muteOthers) zone.index else null)
         render(t, 0)
     }
@@ -171,6 +247,7 @@ class ZoneController(
             if (idx >= loop.size) { idx = 0; loop = buildLoop(); if (loop.isEmpty()) break }
             val t = loop[idx]
             if (eligible(t)) { current = t; render(t, 0); return }
+            Dbg.log("zone ${zone.index}: skipped '${t.name}' (${t.type}/${t.source}), not eligible: schedule or file missing")
             tries++
         }
         stopRender(); playing = null; current = null
@@ -181,6 +258,10 @@ class ZoneController(
         renderId++
         exo.stop()
         exo.clearMediaItems()
+        exo.playbackParameters = PlaybackParameters.DEFAULT
+        curClips = emptyList()
+        view.removeCallbacks(fadeLoop)
+        playerView.alpha = 1f
         playerView.visibility = View.GONE
         image.visibility = View.GONE
         image.setImageDrawable(null)
@@ -243,6 +324,7 @@ class ZoneController(
     private fun render(t: Track, offset: Long) {
         val now = System.currentTimeMillis()
         stopRender()
+        Dbg.log("zone ${zone.index}: playing '${t.name}' (${t.type}), zone ${view.width}x${view.height}")
         playing = t
         startedAt = now
         baseOffset = offset
@@ -252,11 +334,27 @@ class ZoneController(
                 "video", "audio" -> {
                     val f = file(t) ?: return skip()
                     applyVolume()
-                    exo.repeatMode = if (ad == null && zone.ads.isEmpty() && loop.size == 1) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-                    exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(f)))
-                    if (offset > 0) exo.seekTo(offset)
+                    val known = if (t.duration > 0) t.duration * 1000L else null
+                    val clips = if (t.clips.isEmpty()) emptyList() else MediaEdit.clamp(t.clips) { c -> if (c.uuid == null) known else null }
+                    if (clips.isNotEmpty()) {
+                        val items = ArrayList<MediaItem>()
+                        for (c in clips) {
+                            val cf = if (c.uuid == null) f else (host.files.file(c.uuid) ?: return skip())
+                            items.add(clipItem(cf, c))
+                        }
+                        curClips = clips
+                        exo.repeatMode = Player.REPEAT_MODE_OFF
+                        exo.setMediaItems(items)
+                        if (offset > 0) MediaEdit.locate(clips, offset)?.let { exo.seekTo(it.first, it.second) }
+                    } else {
+                        exo.repeatMode = if (ad == null && zone.ads.isEmpty() && loop.size == 1) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+                        exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(f)))
+                        if (offset > 0) exo.seekTo(offset)
+                    }
+                    applySpeed()
                     exo.prepare()
                     exo.playWhenReady = true
+                    view.removeCallbacks(fadeLoop); view.post(fadeLoop)
                     if (t.type == "video") playerView.visibility = View.VISIBLE
                     else showText(t.name)
                 }
@@ -351,6 +449,7 @@ class ZoneController(
         active = false
         stopRender()
         exo.release()
+        audioExo?.release()
         webView?.destroy(); webView = null
     }
 }
