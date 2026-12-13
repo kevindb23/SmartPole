@@ -35,7 +35,7 @@ class BadgeTest extends FeatureTestCase
         $tail = substr($css, strrpos($css, '/* ---- Status badge'));
         $rule = substr($tail, 0, strpos($tail, '}'));
         $this->assertStringContainsString('border: 0', $rule);
-        $this->assertStringContainsString('border-radius: 2px', $rule);
+        $this->assertStringContainsString('border-radius: var(--radius)', $rule);
         $this->assertStringContainsString('box-shadow: none', $rule);
         $this->assertStringContainsString('font-size: 12px', $rule);
         $this->assertStringContainsString('font-weight: 500', $rule);

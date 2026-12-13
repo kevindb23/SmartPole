@@ -34,11 +34,12 @@ class FlatStyleGuardTest extends TestCase
         }
         preg_match_all('/border-radius\s*:\s*([^;}]+)/i', $css, $r);
         foreach ($r[1] as $v) {
+            $v = preg_replace_callback('/var\((--[\w-]+)\)/', fn ($x) => $custom[$x[1]] ?? 'BAD', $v);
             foreach (preg_split('/[\s\/]+/', trim($v)) as $part) {
                 if (preg_match('/^([\d.]+)px$/', $part, $n)) {
-                    $this->assertLessThanOrEqual(3, (float) $n[1], 'border-radius too large: '.$v);
-                } elseif (preg_match('/%|rem|em$/', $part)) {
-                    $this->fail('border-radius must be in px and at most 3px: '.$v);
+                    $this->assertLessThanOrEqual(6, (float) $n[1], 'border-radius too large: '.$v);
+                } elseif (preg_match('/%|rem|em$|BAD/', $part)) {
+                    $this->fail('border-radius must be in px and at most 6px: '.$v);
                 }
             }
         }
