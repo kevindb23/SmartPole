@@ -57,6 +57,11 @@ class SystemUpdateController extends Controller
             return redirect()->route('system-update.index')->withErrors(['run' => $message]);
         };
 
+        $latest = $this->checker->check();
+        if (! empty($latest['broken']) && ($latest['release']['tag'] ?? null) === $data['tag']) {
+            return $refuse('Release '.$data['tag'].' is broken: its version file says "'.$latest['tag_version'].'". Nothing was changed.');
+        }
+
         [$can, $why] = $this->updater->webRunnable();
         if (! $can) {
             return $refuse($why);

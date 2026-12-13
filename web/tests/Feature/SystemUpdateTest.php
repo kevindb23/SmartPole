@@ -26,6 +26,8 @@ class SystemUpdateTest extends FeatureTestCase
         $tmp = sys_get_temp_dir().'/signage-test-storage-'.getmypid();
         @mkdir($tmp.'/app', 0775, true);
         $this->app->useStoragePath($tmp);
+        config(['signage.version_file' => $tmp.'/VERSION']);
+        file_put_contents($tmp.'/VERSION', "1.3.0\n");
         @mkdir($tmp.'/public', 0775, true);
         $this->app->usePublicPath($tmp.'/public');
         $this->app->forgetInstance(Updater::class);
@@ -52,10 +54,21 @@ class SystemUpdateTest extends FeatureTestCase
         ], $extra);
     }
 
+    /** What web/VERSION holds at the tag in a contents request: the tag itself, unless a test sets $this->versionAtTag. */
+    protected ?string $versionAtTag = null;
+
+    private function versionAt(string $url): string
+    {
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+
+        return $this->versionAtTag ?? ltrim((string) ($q['ref'] ?? ''), 'v');
+    }
+
     private function fakeGithub(array $latest = null, int $status = 200): void
     {
         Http::fake([
             self::API => Http::response($latest ?? $this->release(), $status),
+            'https://api.github.com/repos/kevindb23/SmartPole/contents/*' => fn ($req) => Http::response($this->versionAt($req->url())),
             'https://api.github.com/repos/kevindb23/SmartPole/releases?per_page=10' => Http::response([$this->release('v1.3.0'), $this->release('v1.2.0'), $this->release('v1.1.1')]),
         ]);
     }
@@ -131,7 +144,8 @@ class SystemUpdateTest extends FeatureTestCase
         $c->check();
         $c->check();
         $c->check();
-        Http::assertSentCount(1);
+        // one lookup of the release plus one read of the version file at its tag, never repeated within the cache time
+        Http::assertSentCount(2);
     }
 
     public function test_check_now_bypasses_cache_but_is_limited_to_once_a_minute(): void
@@ -297,6 +311,61 @@ class SystemUpdateTest extends FeatureTestCase
         $this->assertFalse($idx('view:cache'), 'view:cache must not run after route:cache failed');
         $this->assertNotFalse($idx('git checkout --force main'), 'previous version restored');
         $this->assertGreaterThan($idx('route:cache'), $idx('git checkout --force main'));
+    }
+
+    public function test_a_release_with_the_wrong_version_file_is_rolled_back_before_anything_else_runs(): void
+    {
+        file_put_contents(config('signage.version_file'), "1.2.0\n"); // the checked out code says 1.2.0, the tag says 1.3.0
+        $shell = $this->fakeShell([
+            'rev-parse --show-toplevel' => ['code' => 0, 'out' => '/srv/signage'],
+            'rev-parse --abbrev-ref' => ['code' => 0, 'out' => 'main'],
+            'rev-parse HEAD' => ['code' => 0, 'out' => 'abc123'],
+        ]);
+        $u = new Updater($shell);
+        $this->assertFalse($u->run('v1.3.0', false, false, 'sm'));
+        $st = $u->status();
+        $this->assertSame('rolled_back', $st['state']);
+        $this->assertStringContainsString('release itself is broken', $st['error']);
+        $this->assertStringContainsString('"1.2.0" instead of "1.3.0"', $st['error']);
+        $joined = implode("\n", $shell->calls);
+        $this->assertStringNotContainsString('--no-dev', explode('git checkout --force main', $joined)[0], 'dependencies are not installed for a broken release (only the rollback reinstalls)');
+        $this->assertStringNotContainsString('migrate --force', $joined, 'no migration runs');
+        $this->assertStringContainsString('git checkout --force main', $joined, 'the previous version is restored');
+        $this->assertMatchesRegularExpression('/artisan up/', $joined, 'the site is brought back up');
+        $this->assertNull($u->versionMismatch('v1.2.0'));
+        $this->assertStringContainsString('empty', (string) (function () use ($u) { file_put_contents(config('signage.version_file'), ''); return $u->versionMismatch('v1.3.0'); })());
+    }
+
+    public function test_the_checker_flags_a_release_whose_version_file_differs_from_its_tag(): void
+    {
+        $this->versionAtTag = '1.3.4';
+        $this->fakeGithub($this->release('v1.3.5'));
+        $r = $this->actingAs($this->admin())->get('/system-update');
+        $r->assertOk()->assertSee('This release is broken')->assertSee('v1.3.5 contains the version file', false)
+            ->assertDontSee('Update to v1.3.5');
+        $this->assertTrue(app(\App\Services\Update\UpdateChecker::class)->check()['broken']);
+    }
+
+    public function test_the_run_endpoint_refuses_a_broken_release_and_the_command_too(): void
+    {
+        $this->versionAtTag = '1.3.4';
+        $this->fakeGithub($this->release('v1.3.5'));
+        $this->actingAs($this->admin())->post('/system-update/run', ['tag' => 'v1.3.5', 'confirm' => 1])
+            ->assertRedirect('/system-update')->assertSessionHasErrors('run');
+        $this->artisan('signage:update')->expectsOutputToContain('is broken')->assertExitCode(1);
+        $this->artisan('signage:update --check')->expectsOutputToContain('is broken')->assertExitCode(1);
+    }
+
+    public function test_an_unreadable_version_file_never_blocks_an_update(): void
+    {
+        $this->fakeGithub();
+        Http::fake([
+            'https://api.github.com/repos/kevindb23/SmartPole/contents/*' => Http::response('Not Found', 404),
+            self::API => Http::response($this->release('v1.3.0')),
+        ]);
+        $r = $this->actingAs($this->admin())->get('/system-update');
+        $r->assertOk()->assertSee('Update to v1.3.0')->assertDontSee('This release is broken');
+        $this->assertFalse(app(\App\Services\Update\UpdateChecker::class)->check()['broken']);
     }
 
     public function test_manual_commands_include_the_cache_rebuild(): void

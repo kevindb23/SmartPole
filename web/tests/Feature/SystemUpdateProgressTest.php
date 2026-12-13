@@ -24,13 +24,15 @@ class SystemUpdateProgressTest extends FeatureTestCase
         @mkdir($tmp.'/app', 0775, true);
         @mkdir($tmp.'/public', 0775, true);
         $this->app->useStoragePath($tmp);
+        config(['signage.version_file' => $tmp.'/VERSION']);
+        file_put_contents($tmp.'/VERSION', "1.3.0\n");
         $this->app->usePublicPath($tmp.'/public');
         $this->app->forgetInstance(Updater::class);
     }
 
     private function github(string $tag = 'v1.3.0'): void
     {
-        Http::fake(['https://api.github.com/repos/kevindb23/SmartPole/releases/latest' => Http::response(['tag_name' => $tag, 'html_url' => 'https://github.com/kevindb23/SmartPole/releases/tag/'.$tag, 'name' => $tag, 'body' => 'x', 'published_at' => '2026-01-01T00:00:00Z', 'assets' => []])]);
+        Http::fake(['https://api.github.com/repos/kevindb23/SmartPole/contents/*' => Http::response(ltrim($tag, 'v')), 'https://api.github.com/repos/kevindb23/SmartPole/releases/latest' => Http::response(['tag_name' => $tag, 'html_url' => 'https://github.com/kevindb23/SmartPole/releases/tag/'.$tag, 'name' => $tag, 'body' => 'x', 'published_at' => '2026-01-01T00:00:00Z', 'assets' => []])]);
     }
 
     private function admin(): User

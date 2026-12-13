@@ -3,9 +3,11 @@
 @section('content')
 @php
   $statusText = match ($result['status']) { 'update_available' => 'Update available', 'up_to_date' => 'Up to date', default => 'Could not check' };
-  $available = $result['status'] === 'update_available';
+  $broken = ! empty($result['broken']);
+  $available = $result['status'] === 'update_available' && ! $broken;
   $tag = $available ? $result['release']['tag'] : ($status['target'] ?? '');
-  $showProgress = $available || $active || $failed;
+  $showBroken = $broken && $result['status'] === 'update_available';
+  $showProgress = $available || $active || $failed || $showBroken;
   $pct = (int) $status['percent'];
 @endphp
 <div class="page-head">
@@ -22,6 +24,9 @@
 
   @if($showProgress)
   <div id="update-area" data-status-url="{{ route('system-update.status') }}" data-fallback-url="{{ url('update-status.json') }}" data-run-url="{{ route('system-update.run') }}" data-active="{{ $active ? '1' : '0' }}" data-state="{{ $status['state'] }}" data-target="{{ $tag }}">
+    @if($showBroken)
+    <p class="upd-fail" id="update-broken">This release is broken: {{ $result['release']['tag'] }} contains the version file "{{ $result['tag_version'] }}", so updating to it would not change the installed version. Update is disabled until a fixed release is published.</p>
+    @endif
     <div id="update-start" @if($active || ! $available) hidden @endif>
       <form id="update-form" method="POST" action="{{ route('system-update.run') }}" data-confirm="Update to {{ $tag }} now? This will back up the database, update the app and restart it. The site may be unavailable for a minute.">
         @csrf

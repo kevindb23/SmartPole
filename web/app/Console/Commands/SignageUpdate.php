@@ -32,6 +32,11 @@ class SignageUpdate extends Command
 
                 return self::FAILURE;
             }
+            if ($result['status'] === 'update_available' && ! empty($result['broken'])) {
+                $this->error('The latest release '.$result['release']['tag'].' is broken (version file "'.$result['tag_version'].'"). Do not update to it.');
+
+                return self::FAILURE;
+            }
             $this->line($result['status'] === 'update_available' ? 'An update is available: '.$result['release']['tag'].' ('.$result['release']['url'].')' : 'You are up to date.');
 
             return self::SUCCESS;
@@ -48,6 +53,11 @@ class SignageUpdate extends Command
                 $this->info('Already up to date ('.$installed.').');
 
                 return self::SUCCESS;
+            }
+            if (! empty($result['broken'])) {
+                $this->error('Release '.$result['release']['tag'].' is broken: its version file says "'.$result['tag_version'].'". Nothing was changed. Wait for a fixed release.');
+
+                return self::FAILURE;
             }
             $tag = $result['release']['tag'];
         }

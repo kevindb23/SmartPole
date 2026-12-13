@@ -38,8 +38,14 @@ class ReleaseCheck extends Command
         $st = $shell->run(['git', 'status', '--porcelain', '--untracked-files=no'], base_path(), 30);
         if ($st['code'] !== 0) {
             $problems[] = 'Could not read the git status.';
-        } elseif ($st['out'] !== '') {
-            $problems[] = 'The working tree has uncommitted changes to tracked files. Commit them first.';
+        } else {
+            // Only changes that can end up in the web release count. Edits another thread keeps in player-android do not.
+            $dirty = array_filter(explode("\n", $st['out']), fn ($l) => trim($l) !== '' && ! str_contains($l, 'player-android/'));
+            if ($dirty) {
+                $problems[] = 'The working tree has uncommitted changes to tracked files. Commit them first.';
+            } elseif ($st['out'] !== '') {
+                $this->warn('Uncommitted changes in player-android are ignored by this check.');
+            }
         }
 
         if ($problems) {

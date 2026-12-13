@@ -117,6 +117,8 @@ class UpdateChecker
         if (! Semver::isValid($tag)) {
             return ['error' => 'bad_tag', 'message' => 'The latest release tag "'.$tag.'" is not a version number.'] + $base;
         }
+        // The version file at the tag must equal the tag, or the update would never change the installed version.
+        $tagVersion = $this->versionAtTag($tag);
         $assets = [];
         foreach ((array) ($j['assets'] ?? []) as $a) {
             $assets[] = ['name' => (string) ($a['name'] ?? ''), 'size' => (int) ($a['size'] ?? 0), 'url' => (string) ($a['browser_download_url'] ?? '')];
@@ -124,6 +126,8 @@ class UpdateChecker
 
         return [
             'status' => 'up_to_date',
+            'tag_version' => $tagVersion,
+            'broken' => $tagVersion !== null && $tagVersion !== ltrim($tag, 'v'),
             'latest' => Semver::normalize($tag),
             'release' => [
                 'tag' => $tag,
@@ -137,13 +141,25 @@ class UpdateChecker
         ] + $base;
     }
 
+    /** The content of web/VERSION at a release tag, or null when it cannot be read (then nothing is blocked). */
+    private function versionAtTag(string $tag): ?string
+    {
+        $r = $this->get('contents/web/VERSION?ref='.rawurlencode($tag), 'application/vnd.github.raw+json');
+        if (! $r instanceof Response || ! $r->ok()) {
+            return null;
+        }
+        $v = trim($r->body());
+
+        return preg_match('/^\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?$/', $v) ? $v : null;
+    }
+
     /** @return Response|null null when GitHub cannot be reached */
-    private function get(string $path): ?Response
+    private function get(string $path, string $accept = 'application/vnd.github+json'): ?Response
     {
         $repo = trim((string) config('signage.update_repo'), '/');
         $this->connectError = null;
         try {
-            $req = Http::withHeaders(['Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28', 'User-Agent' => '1WAN-Signage-Updater'])
+            $req = Http::withHeaders(['Accept' => $accept, 'X-GitHub-Api-Version' => '2022-11-28', 'User-Agent' => '1WAN-Signage-Updater'])
                 ->timeout(5)->connectTimeout(5);
             if ($ca = config('signage.ca_bundle')) {
                 $req = $req->withOptions(['verify' => (string) $ca]);

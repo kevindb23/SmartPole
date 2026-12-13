@@ -1,0 +1,19 @@
+#!/bin/sh
+# Blocks pushing a release tag (vX.Y.Z) when web/VERSION in the tagged commit is not X.Y.Z.
+# Enable once per clone:  git config core.hooksPath scripts/hooks   (or: php artisan signage:install-hooks)
+zero=0000000000000000000000000000000000000000
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/tags/v[0-9]*.[0-9]*.[0-9]*)
+      [ "$local_sha" = "$zero" ] && continue
+      tag="${remote_ref#refs/tags/}"; want="${tag#v}"
+      found=$(git show "$local_sha^{commit}:web/VERSION" 2>/dev/null | tr -d "[:space:]")
+      if [ "$found" != "$want" ]; then
+        echo "Push blocked: tag $tag points at a commit whose web/VERSION is \"$found\", not \"$want\"." >&2
+        echo "Set web/VERSION to $want, commit it, and move the tag (every release, including player-only ones, needs this)." >&2
+        status=1
+      fi ;;
+  esac
+done
+exit $status

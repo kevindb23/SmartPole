@@ -109,6 +109,24 @@ class Updater
         return storage_path('app/backups');
     }
 
+    /** Where the installed version number is read from after a checkout. Overridable for tests. */
+    protected function versionFile(): string
+    {
+        return (string) config('signage.version_file', base_path('VERSION'));
+    }
+
+    /** A message when the version file of the checked out code does not equal the tag, else null. */
+    public function versionMismatch(string $tag): ?string
+    {
+        $found = trim((string) @file_get_contents($this->versionFile()));
+        $want = ltrim($tag, 'v');
+        if ($found === $want) {
+            return null;
+        }
+
+        return 'Release '.$tag.' contains the version file "'.($found === '' ? 'empty' : $found).'" instead of "'.$want.'", so the release itself is broken. Nothing was changed.';
+    }
+
     public function isTag(string $tag): bool
     {
         return (bool) preg_match(self::TAG_PATTERN, $tag);
@@ -487,6 +505,12 @@ class Updater
                 $this->begin('fetch');
                 $this->applyZipball($tag);
                 $this->begin('checkout');
+            }
+
+            // A release whose version file does not match its tag would leave the site on the old version number and offer the
+            // same update again. Stop here, before composer and migrations, and let the normal rollback restore the previous version.
+            if ($broken = $this->versionMismatch($tag)) {
+                throw new \RuntimeException($broken);
             }
 
             $this->begin('composer');
