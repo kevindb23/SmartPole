@@ -36,4 +36,18 @@ object LayoutMath {
             ((px + pw) * t.sx + t.tx).roundToInt(), ((py + ph) * t.sy + t.ty).roundToInt(),
         )
     }
+
+    /**
+     * Manual alignment: draw the whole content at [dx, dy, dw, dh] relative to the zone's top-left, clipped to the zone.
+     * cx, cy are percent of the content that sit at the zone centre. Never letterboxes.
+     */
+    fun align(zw: Float, zh: Float, cw: Float, ch: Float, zoom: Float, cx: Float, cy: Float): FloatArray {
+        val cover = max(zw / cw, zh / ch)
+        val scale = cover * zoom.coerceIn(1f, 8f)
+        val dw = cw * scale
+        val dh = ch * scale
+        val dx = (zw / 2f - cx / 100f * dw).coerceIn(zw - dw, 0f)
+        val dy = (zh / 2f - cy / 100f * dh).coerceIn(zh - dh, 0f)
+        return floatArrayOf(dx, dy, dw, dh)
+    }
 }

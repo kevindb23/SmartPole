@@ -30,7 +30,10 @@ data class Track(
 data class PlaylistM(val id: Int, val name: String, val mix: Boolean, val tracks: List<Track>)
 
 /** rect = x, y, w, h in percent of the screen. */
-data class Zone(val index: Int, val rect: FloatArray, val loop: List<PlaylistM>, val ads: List<PlaylistM>, val z: Int = 0, val fit: String = "contain")
+/** Manual alignment of the content inside a zone (custom layouts). */
+data class Align(val zoom: Float, val cx: Float, val cy: Float)
+
+data class Zone(val index: Int, val rect: FloatArray, val loop: List<PlaylistM>, val ads: List<PlaylistM>, val z: Int = 0, val fit: String = "contain", val align: Align? = null)
 
 data class ScheduleM(
     val dateFrom: String?, val dateTo: String?, val timeFrom: String?, val timeTo: String?,
@@ -82,6 +85,9 @@ data class Manifest(
                             playlists(z.optJSONArray("loopback")),
                             playlists(z.optJSONArray("advertising")),
                             z.optInt("z", 0), fit,
+                            z.optJSONObject("align")?.takeIf { it.optBoolean("enabled", false) }?.let {
+                                Align(it.optDouble("zoom", 1.0).toFloat().coerceIn(1f, 8f), it.optDouble("cx", 50.0).toFloat().coerceIn(0f, 100f), it.optDouble("cy", 50.0).toFloat().coerceIn(0f, 100f))
+                            },
                         )
                     )
                 }

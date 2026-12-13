@@ -39,12 +39,16 @@ class ZoneController(
     private val exo: ExoPlayer = ExoPlayer.Builder(ctx).build()
     private val playerView = PlayerView(ctx).apply {
         useController = false
-        resizeMode = when (zone.fit) { "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT }
+        resizeMode = if (zone.align != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else when (zone.fit) { "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT }
         setShutterBackgroundColor(Color.BLACK)
         player = exo
         visibility = View.GONE
     }
-    private val image = ImageView(ctx).apply { scaleType = when (zone.fit) { "cover" -> ImageView.ScaleType.CENTER_CROP; "stretch" -> ImageView.ScaleType.FIT_XY; else -> ImageView.ScaleType.FIT_CENTER }; visibility = View.GONE }
+    private val image = ImageView(ctx).apply { scaleType = if (zone.align != null) ImageView.ScaleType.FIT_XY else when (zone.fit) { "cover" -> ImageView.ScaleType.CENTER_CROP; "stretch" -> ImageView.ScaleType.FIT_XY; else -> ImageView.ScaleType.FIT_CENTER }; visibility = View.GONE }
+    /** Holds the picture/video. Fills the zone, or is sized and shifted when manual alignment is on. */
+    private val box = FrameLayout(ctx)
+    private var contentW = 0f
+    private var contentH = 0f
     private val overlay = FrameLayout(ctx).apply { visibility = View.GONE }
     private var webView: WebView? = null
     private var widget: Widget? = null
@@ -67,10 +71,19 @@ class ZoneController(
     val currentName: String? get() = if (active) playing?.name else null
 
     init {
-        view.addView(playerView, FrameLayout.LayoutParams(-1, -1))
-        view.addView(image, FrameLayout.LayoutParams(-1, -1))
+        box.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        box.addView(image, FrameLayout.LayoutParams(-1, -1))
+        view.addView(box, FrameLayout.LayoutParams(-1, -1))
+        view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob -> if (r - l != orr - ol || b - t != ob - ot) placeMedia() }
         view.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         exo.addListener(object : Player.Listener {
+            override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
+                if (size.width > 0 && size.height > 0) {
+                    contentW = size.width * size.pixelWidthHeightRatio; contentH = size.height.toFloat()
+                    placeMedia()
+                }
+            }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && playing != null) onEnded()
             }
@@ -171,10 +184,25 @@ class ZoneController(
         playerView.visibility = View.GONE
         image.visibility = View.GONE
         image.setImageDrawable(null)
+        contentW = 0f; contentH = 0f; placeMedia()
         widget?.cleanup?.invoke(); widget = null
         overlay.removeAllViews(); overlay.visibility = View.GONE
         webView?.let { it.visibility = View.GONE; it.loadUrl("about:blank") }
         endsAt = 0
+    }
+
+    /** Apply the zone's alignment (or fill the zone) for the content of known native size. */
+    private fun placeMedia() {
+        val a = zone.align
+        val lp = FrameLayout.LayoutParams(-1, -1)
+        val zs = zoneSize()
+        if (a != null && contentW > 0f && contentH > 0f && zs[0] > 0 && zs[1] > 0) {
+            val r = LayoutMath.align(zs[0].toFloat(), zs[1].toFloat(), contentW, contentH, a.zoom, a.cx, a.cy)
+            lp.width = Math.round(r[2]); lp.height = Math.round(r[3])
+            lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            lp.leftMargin = Math.round(r[0]); lp.topMargin = Math.round(r[1])
+        }
+        box.layoutParams = lp
     }
 
     private fun zoneSize(): IntArray {
@@ -238,8 +266,14 @@ class ZoneController(
                     val id = renderId
                     val sz = zoneSize()
                     Thread {
-                        val bmp = decode(f, sz[0], sz[1])
-                        view.post { if (id == renderId && bmp != null) { image.setImageBitmap(bmp); image.visibility = View.VISIBLE } }
+                        val nat = nativeSize(f)
+                        val bmp = decode(f, sz[0], sz[1], zone.align != null)
+                        view.post {
+                            if (id == renderId && bmp != null) {
+                                contentW = nat[0].toFloat(); contentH = nat[1].toFloat(); placeMedia()
+                                image.setImageBitmap(bmp); image.visibility = View.VISIBLE
+                            }
+                        }
                     }.start()
                 }
                 "web" -> {
@@ -292,9 +326,22 @@ class ZoneController(
         overlay.visibility = View.VISIBLE
     }
 
-    private fun decode(f: File, w: Int, h: Int): Bitmap? {
+    private fun nativeSize(f: File): IntArray {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.path, o)
+        return intArrayOf(o.outWidth, o.outHeight)
+    }
+
+    private fun decode(f: File, w0: Int, h0: Int, aligned: Boolean = false): Bitmap? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(f.path, o)
+        // with alignment the content is drawn larger than the zone: decode for that size
+        var w = w0; var h = h0
+        if (aligned && o.outWidth > 0 && o.outHeight > 0) {
+            val a = zone.align!!
+            val r = LayoutMath.align(w0.toFloat().coerceAtLeast(1f), h0.toFloat().coerceAtLeast(1f), o.outWidth.toFloat(), o.outHeight.toFloat(), a.zoom, a.cx, a.cy)
+            w = r[2].toInt(); h = r[3].toInt()
+        }
         var s = 1
         while (o.outWidth / (s * 2) >= w.coerceAtLeast(1) && o.outHeight / (s * 2) >= h.coerceAtLeast(1)) s *= 2
         return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })

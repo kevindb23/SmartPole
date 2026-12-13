@@ -47,4 +47,21 @@ class LayoutMathTest {
         val t = LayoutMath.transform(1920f, 1080f, 960f, 540f, floatArrayOf(30f, 30f, 40f, 40f), "weird")
         assertEquals(0.5f, t.sx, d); assertEquals(0f, t.tx, d)
     }
+
+    private fun a(cw: Float, ch: Float, zw: Float, zh: Float, zoom: Float, cx: Float, cy: Float) = LayoutMath.align(zw, zh, cw, ch, zoom, cx, cy)
+    private fun same(exp: FloatArray, got: FloatArray) { for (i in 0..3) assertEquals(exp[i], got[i], 0.6f) }
+
+    @Test fun align_v1_centre() = same(floatArrayOf(-600f, 0f, 1600f, 900f), a(1920f, 1080f, 400f, 900f, 1f, 50f, 50f))
+    @Test fun align_v2_left() = same(floatArrayOf(0f, 0f, 1600f, 900f), a(1920f, 1080f, 400f, 900f, 1f, 0f, 50f))
+    @Test fun align_v3_right() = same(floatArrayOf(-1200f, 0f, 1600f, 900f), a(1920f, 1080f, 400f, 900f, 1f, 100f, 50f))
+    @Test fun align_v4_zoom2() = same(floatArrayOf(-1400f, -450f, 3200f, 1800f), a(1920f, 1080f, 400f, 900f, 2f, 50f, 50f))
+    @Test fun align_v5_zoomClampedHigh() = same(a(1920f, 1080f, 400f, 900f, 8f, 50f, 50f), a(1920f, 1080f, 400f, 900f, 20f, 50f, 50f))
+    @Test fun align_v6_zoomClampedLow() = same(a(1920f, 1080f, 400f, 900f, 1f, 50f, 50f), a(1920f, 1080f, 400f, 900f, 0.2f, 50f, 50f))
+    @Test fun align_v7_top() = same(floatArrayOf(0f, 0f, 1000f, 750f), a(1600f, 1200f, 1000f, 400f, 1f, 50f, 0f))
+    @Test fun align_v8_bottom() = same(floatArrayOf(0f, -350f, 1000f, 750f), a(1600f, 1200f, 1000f, 400f, 1f, 50f, 100f))
+    @Test fun align_v9_smallerPicture() = same(floatArrayOf(-600f, 0f, 1600f, 900f), a(1280f, 720f, 400f, 900f, 1f, 50f, 50f))
+    @Test fun align_v10_rotatedVideo() {
+        val r = a(1080f, 1920f, 400f, 900f, 1f, 50f, 50f)
+        assertEquals(506.2f, r[2], 0.5f); assertEquals(900f, r[3], 0.5f); assertEquals(-53.1f, r[0], 0.5f)
+    }
 }
