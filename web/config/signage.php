@@ -63,9 +63,6 @@ return [
     'update_repo' => env('SIGNAGE_UPDATE_REPO', 'kevindb23/SmartPole'),
     'update_token' => env('SIGNAGE_UPDATE_TOKEN'),
 
-    // adb (Android platform-tools) used to push-install the player APK. A name on PATH, or the full path to adb.
-    'adb' => env('SIGNAGE_ADB', 'adb'),
-
     // Optional path to a CA bundle (cacert.pem) for hosts where PHP has none configured.
     'ca_bundle' => env('SIGNAGE_CA_BUNDLE'),
 

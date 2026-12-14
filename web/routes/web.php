@@ -7,7 +7,6 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\PlayerAppController;
-use App\Http\Controllers\PlayerInstallController;
 use App\Http\Controllers\PlaylistController;
 use App\Http\Controllers\RemoteController;
 use App\Http\Controllers\ProfileController;
@@ -136,8 +135,6 @@ Route::middleware(['auth', 'active', 'verified.signage'])->group(function () {
     // Player app (APK) page
     Route::get('/player', [PlayerAppController::class, 'show'])->name('player.show');
     Route::post('/player/fetch', [PlayerAppController::class, 'fetch'])->middleware('admin')->name('player.fetch');
-    Route::post('/player/adb/check', [PlayerInstallController::class, 'check'])->middleware('admin')->name('player.adb.check');
-    Route::post('/player/adb/install', [PlayerInstallController::class, 'install'])->middleware('admin')->name('player.adb.install');
 
     // Broadcasts
     Route::get('/broadcasts', [BroadcastController::class, 'index'])->name('broadcasts.index');
