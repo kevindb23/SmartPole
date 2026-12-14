@@ -38,7 +38,7 @@ class ZoneController(
     val view = FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK); clipChildren = true }
 
     private val exo: ExoPlayer = ExoPlayer.Builder(ctx).build()
-    private val playerView = PlayerView(ctx).apply {
+    private val playerView = (android.view.LayoutInflater.from(ctx).inflate(R.layout.zone_player_view, null) as PlayerView).apply {
         useController = false
         resizeMode = if (zone.align != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else when (zone.fit) { "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT }
         setShutterBackgroundColor(Color.BLACK)
