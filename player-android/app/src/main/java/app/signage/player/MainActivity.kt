@@ -21,6 +21,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.PixelCopy
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -96,7 +97,8 @@ class MainActivity : Activity() {
         root.setOnLongClickListener { openMenu(); true }
         setContentView(root)
 
-        engine.screenshot = { capture() }
+        engine.screenshot = { w, q -> capture(w, q) }
+        engine.showMessage = { text -> showMessage(text) }
         engine.start()
 
         scope.launch { engine.ui.collect { lastUi = it; render() } }
@@ -240,7 +242,7 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ screenshots
 
-    private suspend fun capture(): ByteArray? = withContext(Dispatchers.Main) {
+    private suspend fun capture(maxWidth: Int, quality: Int): ByteArray? = withContext(Dispatchers.Main) {
         val v = window.decorView
         if (v.width == 0 || v.height == 0) return@withContext null
         val bmp = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
@@ -250,8 +252,42 @@ class MainActivity : Activity() {
             v.draw(Canvas(bmp)); true
         }
         if (!ok) return@withContext null
-        val out = if (bmp.width > 1280) Bitmap.createScaledBitmap(bmp, 1280, bmp.height * 1280 / bmp.width, true) else bmp
-        ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        val out = if (bmp.width > maxWidth) Bitmap.createScaledBitmap(bmp, maxWidth, bmp.height * maxWidth / bmp.width, true) else bmp
+        ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+    }
+
+    // ------------------------------------------------------------------ remote message
+
+    private var messageOverlay: View? = null
+    private val hideMessageRunnable = Runnable { hideMessage() }
+
+    /** Full-screen text from the Remote page. Tap to close; it also closes by itself after 5 minutes. */
+    private fun showMessage(text: String) {
+        runOnUiThread {
+            hideMessage()
+            val overlay = FrameLayout(this@MainActivity).apply {
+                setBackgroundColor(Color.BLACK)
+                isClickable = true
+                setOnClickListener { hideMessage() }
+                addView(TextView(this@MainActivity).apply {
+                    this.text = text
+                    setTextColor(Color.WHITE)
+                    textSize = 40f
+                    gravity = Gravity.CENTER
+                    setPadding(dp(48), dp(48), dp(48), dp(48))
+                }, FrameLayout.LayoutParams(-1, -1))
+            }
+            findViewById<ViewGroup>(android.R.id.content).addView(overlay, FrameLayout.LayoutParams(-1, -1))
+            messageOverlay = overlay
+            handler.removeCallbacks(hideMessageRunnable)
+            handler.postDelayed(hideMessageRunnable, 5 * 60_000L)
+        }
+    }
+
+    private fun hideMessage() {
+        handler.removeCallbacks(hideMessageRunnable)
+        messageOverlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        messageOverlay = null
     }
 
     // ------------------------------------------------------------------ lifecycle and keys
@@ -294,6 +330,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         engine.screenshot = null
+        engine.showMessage = null
         handler.removeCallbacks(ticker)
         playback.release()
         scope.cancel()

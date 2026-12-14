@@ -11,7 +11,12 @@ class DeviceCommand extends Model
         'restart' => 'Restart device', 'refresh' => 'Refresh content', 'clear_cache' => 'Clear cache',
     ];
 
-    protected $fillable = ['device_id', 'user_id', 'type', 'status', 'result', 'sent_at', 'finished_at'];
+    /** Commands the Remote page can send. "message" also carries a payload (the text to show). */
+    public const REMOTE_TYPES = [
+        'refresh' => 'Reload content', 'screenshot' => 'Snapshot now', 'restart' => 'Restart app', 'message' => 'Show message',
+    ];
+
+    protected $fillable = ['device_id', 'user_id', 'type', 'payload', 'status', 'result', 'sent_at', 'finished_at'];
 
     protected function casts(): array
     {

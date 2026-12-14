@@ -52,22 +52,22 @@ class Store(ctx: Context) {
     @Synchronized fun removeTask(id: Int) = save("tasks", ids("tasks") - id)
 
     @Synchronized
-    fun pendingCommands(): List<Pair<Int, String>> {
+    fun pendingCommands(): List<Command> {
         val a = try { JSONArray(sp.getString("commands", "[]")) } catch (e: Exception) { JSONArray() }
-        return (0 until a.length()).map { a.getJSONObject(it).let { o -> o.getInt("id") to o.getString("type") } }
+        return (0 until a.length()).map { a.getJSONObject(it).let { o -> Command(o.getInt("id"), o.getString("type"), o.optString("payload").ifEmpty { null }) } }
     }
 
     @Synchronized
-    fun addCommand(id: Int, type: String) {
+    fun addCommand(id: Int, type: String, payload: String?) {
         val l = pendingCommands()
-        if (l.none { it.first == id }) saveCommands(l + (id to type))
+        if (l.none { it.id == id }) saveCommands(l + Command(id, type, payload))
     }
 
-    @Synchronized fun removeCommand(id: Int) = saveCommands(pendingCommands().filter { it.first != id })
+    @Synchronized fun removeCommand(id: Int) = saveCommands(pendingCommands().filter { it.id != id })
 
-    private fun saveCommands(l: List<Pair<Int, String>>) {
+    private fun saveCommands(l: List<Command>) {
         val a = JSONArray()
-        l.forEach { a.put(JSONObject().put("id", it.first).put("type", it.second)) }
+        l.forEach { c -> a.put(JSONObject().put("id", c.id).put("type", c.type).apply { c.payload?.let { put("payload", it) } }) }
         sp.edit().putString("commands", a.toString()).apply()
     }
 
@@ -86,3 +86,6 @@ class Store(ctx: Context) {
         manifestFile.delete()
     }
 }
+
+/** A command from the server. payload is the text for "message". */
+data class Command(val id: Int, val type: String, val payload: String?)

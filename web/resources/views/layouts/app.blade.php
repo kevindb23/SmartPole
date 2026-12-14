@@ -21,6 +21,7 @@
     'advertising' => '<path d="M3 11v2a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M17.5 9a4 4 0 0 1 0 6"/>',
     'apps' => '<rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><path d="M17 13v8M13 17h8"/>',
     'devices' => '<rect x="2" y="4" width="20" height="13" rx="1"/><path d="M8 21h8M12 17v4"/>',
+    'remote' => '<circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
     'broadcasts' => '<circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
     'player' => '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
     'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -60,6 +61,7 @@
           <ul>
             @if($me->hasPermission('devices.view'))
             <li><a href="{{ route('devices.index') }}" @if(request()->routeIs('devices.*')) aria-current="page" @endif>{{ $icon('devices') }}<span>Devices</span></a></li>
+            <li><a href="{{ route('remote.index') }}" @if(request()->routeIs('remote.*')) aria-current="page" @endif>{{ $icon('remote') }}<span>Remote</span></a></li>
             @endif
             <li><a href="{{ route('broadcasts.index') }}" @if(request()->routeIs('broadcasts.*')) aria-current="page" @endif>{{ $icon('broadcasts') }}<span>Broadcasts</span></a></li>
             <li><a href="{{ route('player.show') }}" @if(request()->routeIs('player.*')) aria-current="page" @endif>{{ $icon('player') }}<span>Player app</span></a></li>

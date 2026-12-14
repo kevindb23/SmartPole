@@ -158,3 +158,13 @@ Typical flow: register, then verify with the emailed code (or open the link on a
 - Never execute downloaded content as native code; web zips run inside a WebView with file access to their own folder only, JavaScript allowed, no access to the token.
 - Verify `sha256` of every downloaded file.
 - Do not follow redirects to other hosts for `/media` and API calls.
+
+### POST /snapshot  (activated devices only, multipart)
+
+The player sends a small JPEG of its own view about once a minute (no screen-capture permission needed).
+Field `file`: `image/jpeg`, at most 512 KB. Stored as the latest snapshot for the Remote page. Returns `{"ok": true}`.
+Anything other than a JPEG returns 422.
+
+### Commands with a payload
+
+Heartbeat `commands[]` items are `{id, type, payload}`. `payload` is only set for `message`: the text (at most 200 characters) to show full screen on the TV. The player shows it until it is tapped or for 5 minutes, then acks it as `successful`. A `screenshot` command that acks a JPEG also updates the latest snapshot.

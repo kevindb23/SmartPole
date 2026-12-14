@@ -113,7 +113,7 @@ class DeviceApiController extends Controller
             'poll_seconds' => (int) config('signage.poll_seconds'),
             'settings' => array_merge(Device::DEFAULT_SETTINGS, $device->settings ?? []),
             'tasks' => $tasks->map(fn ($t) => ['id' => $t->id, 'action' => $t->action, 'version' => $t->version])->values(),
-            'commands' => $commands->map(fn ($c) => ['id' => $c->id, 'type' => $c->type])->values(),
+            'commands' => $commands->map(fn ($c) => ['id' => $c->id, 'type' => $c->type, 'payload' => $c->payload])->values(),
         ]);
     }
 
@@ -182,6 +182,10 @@ class DeviceApiController extends Controller
                 return response()->json(['message' => 'Unsupported file type.', 'errors' => ['file' => ['Unsupported file type.']]], 422);
             }
             Storage::disk('local')->putFileAs('device-files/'.$device->id, $file, (string) $command->id);
+            // A JPEG screenshot is also the device's latest snapshot, so "Snapshot now" updates the Remote page.
+            if ($command->type === 'screenshot' && $mime === 'image/jpeg') {
+                $this->storeSnapshot($device, file_get_contents($file->getRealPath()));
+            }
         }
 
         $command->update([
@@ -192,6 +196,30 @@ class DeviceApiController extends Controller
         ]);
 
         return response()->json(['ok' => true]);
+    }
+
+    /** Periodic snapshot of the player's own view (no screen-capture permission needed). JPEG only, small. */
+    public function snapshot(Request $request)
+    {
+        $device = $this->device($request);
+        if (! $device->isActivated()) {
+            return response()->json(['error' => 'not_activated', 'message' => 'Device is not activated.'], 409);
+        }
+        $request->validate(['file' => ['required', 'file', 'max:512']]);
+        $file = $request->file('file');
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($file->getRealPath());
+        if ($mime !== 'image/jpeg') {
+            return response()->json(['message' => 'Snapshot must be a JPEG.', 'errors' => ['file' => ['Snapshot must be a JPEG.']]], 422);
+        }
+        $this->storeSnapshot($device, file_get_contents($file->getRealPath()));
+
+        return response()->json(['ok' => true], 200, ['Cache-Control' => 'no-store']);
+    }
+
+    private function storeSnapshot(Device $device, string $jpeg): void
+    {
+        Storage::disk('local')->put('device-snapshots/'.$device->id.'.jpg', $jpeg);
+        $device->forceFill(['snapshot_at' => now()])->save();
     }
 
     public function ackTask(Request $request, int $id)

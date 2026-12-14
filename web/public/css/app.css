@@ -789,3 +789,17 @@ html { scroll-padding-top: calc(var(--topbar-h) + 16px); }
 .update-rollback .update-note { margin-top: 8px; }
 .upd-backup { margin: 8px 0 0; font-size: 14px; }
 #update-cancel[disabled] { cursor: not-allowed; }
+
+/* Remote module: a grid of screens, each with its latest snapshot and quick commands. Flat, solid fills. */
+.remote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--panel-gap); }
+.remote-card { display: flex; flex-direction: column; gap: 12px; margin: 0; border: 0; background: var(--line-soft); }
+.remote-snap { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: #000; }
+.remote-snap-empty { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; background: var(--line); text-align: center; padding: 12px; }
+.remote-meta { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+.remote-meta dt { color: var(--muted); }
+.remote-meta dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.remote-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.remote-message { display: flex; gap: 8px; }
+.remote-message input { flex: 1; min-width: 0; }
+.remote-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.remote-name { margin: 0; font-size: var(--fs-h3); }

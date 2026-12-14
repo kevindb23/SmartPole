@@ -14,6 +14,7 @@ Route::prefix('device')->group(function () {
         Route::get('manifest', [DeviceApiController::class, 'manifest']);
         Route::get('media/{uuid}', [DeviceApiController::class, 'media']);
         Route::post('commands/{id}/ack', [DeviceApiController::class, 'ackCommand']);
+        Route::post('snapshot', [DeviceApiController::class, 'snapshot']);
         Route::post('tasks/{id}/ack', [DeviceApiController::class, 'ackTask']);
 
         // Account sign-up and sign-in from the player (the device may still be unactivated). See docs/DEVICE_API.md

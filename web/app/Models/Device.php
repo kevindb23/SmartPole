@@ -11,7 +11,7 @@ class Device extends Model
     protected $fillable = [
         'account_id', 'name', 'duid', 'duid_expires_at', 'token_hash', 'activated_at', 'last_seen_at', 'ip',
         'android_version', 'app_version', 'storage_free_bytes', 'download_percent', 'state', 'now_playing',
-        'applied_version', 'settings',
+        'applied_version', 'settings', 'snapshot_at',
     ];
 
     protected $hidden = ['token_hash'];
@@ -23,6 +23,7 @@ class Device extends Model
             'activated_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'settings' => 'array',
+            'snapshot_at' => 'datetime',
         ];
     }
 

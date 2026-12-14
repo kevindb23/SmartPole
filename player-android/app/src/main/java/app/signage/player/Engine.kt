@@ -29,6 +29,9 @@ data class Ui(val mode: Mode, val duid: String? = null, val deviceName: String? 
  * The player brain, independent of any activity: register -> pairing poll -> heartbeat loop,
  * manifest sync with resumable downloads, server commands. Keeps the last applied content playing offline.
  */
+/** Seconds between snapshots of the player's own view. */
+private const val SNAPSHOT_SECONDS = 60L
+
 class Engine(private val app: Application) {
     val store = Store(app)
     private val api = Api(store)
@@ -42,7 +45,10 @@ class Engine(private val app: Application) {
     /** Set by the activity. */
     @Volatile var nowPlaying: String? = null
     @Volatile var scheduleActive = true
-    @Volatile var screenshot: (suspend () -> ByteArray?)? = null
+    /** Captures the player's own view, scaled to at most maxWidth and JPEG quality. Set by the activity. */
+    @Volatile var screenshot: (suspend (Int, Int) -> ByteArray?)? = null
+    /** Shows a message full screen on the TV. Set by the activity; called on any thread. */
+    @Volatile var showMessage: ((String) -> Unit)? = null
 
     @Volatile private var downloading = false
     @Volatile private var downloadPercent = 100
@@ -69,6 +75,25 @@ class Engine(private val app: Application) {
             else -> Ui(Mode.PAIRING, duid = store.duid)
         }
         scope.launch { mainLoop() }
+        scope.launch { snapshotLoop() }
+    }
+
+    /** A small snapshot of the player's own view, about once a minute while the device is paired. */
+    private suspend fun snapshotLoop() {
+        delay(20_000)
+        while (true) {
+            try {
+                if (store.activated && store.token != null) {
+                    val jpeg = screenshot?.invoke(960, 55)
+                    if (jpeg != null) api.multipart("/snapshot", emptyMap(), "snapshot.jpg", "image/jpeg", jpeg)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Dbg.log("snapshot not sent: ${e.message}")
+            }
+            delay(SNAPSHOT_SECONDS * 1000L)
+        }
     }
 
 
@@ -225,7 +250,7 @@ class Engine(private val app: Application) {
         }
         r.optJSONArray("tasks")?.let { a -> for (i in 0 until a.length()) store.addTask(a.getJSONObject(i).getInt("id")) }
         r.optJSONArray("commands")?.let { a ->
-            for (i in 0 until a.length()) a.getJSONObject(i).let { store.addCommand(it.getInt("id"), it.optString("type")) }
+            for (i in 0 until a.length()) a.getJSONObject(i).let { store.addCommand(it.getInt("id"), it.optString("type"), it.optString("payload").ifEmpty { null }) }
         }
         runCommands()
         val mv = r.str("manifest_version")
@@ -314,13 +339,13 @@ class Engine(private val app: Application) {
     // ---------------------------------------------------------------- commands
 
     private fun runCommands() {
-        for ((id, type) in store.pendingCommands()) {
-            val fresh = synchronized(running) { running.add(id) }
-            if (fresh) scope.launch { exec(id, type) }
+        for (c in store.pendingCommands()) {
+            val fresh = synchronized(running) { running.add(c.id) }
+            if (fresh) scope.launch { exec(c.id, c.type, c.payload) }
         }
     }
 
-    private suspend fun exec(id: Int, type: String) {
+    private suspend fun exec(id: Int, type: String, payload: String?) {
         var status = "successful"
         var result: String? = null
         var file: ByteArray? = null
@@ -329,11 +354,18 @@ class Engine(private val app: Application) {
         try {
             when (type) {
                 "screenshot" -> {
-                    val b = screenshot?.invoke()
+                    val b = screenshot?.invoke(1280, 80)
                     if (b == null) { status = "failed"; result = "display not available" }
                     else { file = b; mime = "image/jpeg"; fname = "screenshot.jpg" }
                 }
                 "log" -> { file = Dbg.dump().toByteArray(); mime = "text/plain"; fname = "player.log" }
+                "message" -> {
+                    val text = payload?.trim()?.take(200)
+                    val show = showMessage
+                    if (text.isNullOrEmpty()) { status = "failed"; result = "empty message" }
+                    else if (show == null) { status = "failed"; result = "display not available" }
+                    else show(text)
+                }
                 "refresh" -> forceSync = true
                 "reset_broadcast" -> { syncJob?.cancelAndJoin(); resetApplied(false); forceSync = true }
                 "clear_cache" -> { syncJob?.cancelAndJoin(); resetApplied(true); forceSync = true }
