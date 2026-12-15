@@ -130,7 +130,7 @@ class CustomLayoutTest extends FeatureTestCase
         $r = $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->assertOk();
         $this->assertSame('custom', $r->json('broadcast.layout'));
         $this->assertSame('custom', $r->json('broadcast.layout_mode'));
-        $this->assertSame(['width' => 480, 'height' => 800], $r->json('broadcast.screen'));
+        $this->assertSame(['width' => 480, 'height' => 800, 'orientation' => 'landscape'], $r->json('broadcast.screen'));
         $this->assertSame(['zone' => 0, 'mode' => 'center'], $r->json('broadcast.focus'));
         $z0 = $r->json('broadcast.zones.0');
         $this->assertSame(0, $z0['index']);
@@ -149,7 +149,7 @@ class CustomLayoutTest extends FeatureTestCase
         $r = $this->getJson('/api/device/manifest', $this->deviceHeaders($s['d1']))->assertOk();
         $this->assertSame('main_bottom', $r->json('broadcast.layout'));
         $this->assertSame('preset', $r->json('broadcast.layout_mode'));
-        $this->assertSame(['width' => 1920, 'height' => 1080], $r->json('broadcast.screen'));
+        $this->assertSame(['width' => 1920, 'height' => 1080, 'orientation' => 'landscape'], $r->json('broadcast.screen'));
         $this->assertSame(['zone' => null, 'mode' => 'none'], $r->json('broadcast.focus'));
         $z = $r->json('broadcast.zones');
         $this->assertCount(2, $z);

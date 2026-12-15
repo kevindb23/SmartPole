@@ -69,7 +69,8 @@ class ZoneController(
             }
         })
     }
-    private val playerView = (android.view.LayoutInflater.from(ctx).inflate(R.layout.zone_player_view, null) as PlayerView).apply {
+    // A turned box uses a TextureView: a SurfaceView cannot be rotated with its view. Upright boxes keep the SurfaceView.
+    private val playerView = (android.view.LayoutInflater.from(ctx).inflate(if (zone.rotate != 0) R.layout.zone_player_view_texture else R.layout.zone_player_view, null) as PlayerView).apply {
         useController = false
         resizeMode = if (zone.align != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else when (zone.fit) { "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT }
         setShutterBackgroundColor(Color.BLACK)

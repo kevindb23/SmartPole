@@ -8,6 +8,10 @@
       <button type="button" class="seg-btn" data-le-mode="preset" aria-pressed="{{ $broadcast->layout_mode === 'custom' ? 'false' : 'true' }}">Preset layouts</button>
       <button type="button" class="seg-btn" data-le-mode="custom" aria-pressed="{{ $broadcast->layout_mode === 'custom' ? 'true' : 'false' }}">Custom layout</button>
     </div>
+    <div class="seg" role="group" aria-label="Orientation" title="Portrait turns the player screen upright. The screen size switches to match.">
+      <button type="button" class="seg-btn" data-le-orient="landscape" aria-pressed="{{ $broadcast->orientation === 'portrait' ? 'false' : 'true' }}">Landscape</button>
+      <button type="button" class="seg-btn" data-le-orient="portrait" aria-pressed="{{ $broadcast->orientation === 'portrait' ? 'true' : 'false' }}">Portrait</button>
+    </div>
     <div class="field"><label for="le-size">Screen size</label>
       <select id="le-size">@foreach($screenPresets as $k => $p)<option value="{{ $k }}" @selected($broadcast->screen_preset === $k)>{{ $p['label'] }}</option>@endforeach<option value="custom" @selected($broadcast->screen_preset === 'custom')>Custom size</option></select></div>
     <div class="field le-num"><label for="le-w">Width (px)</label><input id="le-w" type="number" min="{{ config('signage.screen_min') }}" max="{{ config('signage.screen_max') }}" value="{{ $broadcast->screen_width }}"></div>
@@ -47,6 +51,14 @@
         <div class="le-row">
           <div class="seg" role="group" aria-label="Units"><button type="button" class="seg-btn" data-le-unit="pct" aria-pressed="true">%</button><button type="button" class="seg-btn" data-le-unit="px" aria-pressed="false">px</button></div>
           <div class="field"><label for="le-fit">Fit</label><select id="le-fit"><option value="contain">Contain</option><option value="cover">Cover</option><option value="stretch">Stretch</option></select></div>
+        </div>
+        <div class="le-row">
+          <div class="seg" role="group" aria-label="Rotate box" title="Turns this box's content. 90 and 270 show a landscape box turned on its side, for a portrait screen on the player.">
+            <button type="button" class="seg-btn" data-le-rot="0" aria-pressed="true" title="No turn">0&deg;</button>
+            <button type="button" class="seg-btn" data-le-rot="90" aria-pressed="false" title="Turn the content 90 degrees clockwise">90&deg;</button>
+            <button type="button" class="seg-btn" data-le-rot="180" aria-pressed="false" title="Turn the content upside down">180&deg;</button>
+            <button type="button" class="seg-btn" data-le-rot="270" aria-pressed="false" title="Turn the content 90 degrees anticlockwise">270&deg;</button>
+          </div>
         </div>
         <div class="le-tools" role="group" aria-label="Align">
           <button type="button" class="btn secondary small" data-le-align="left"><x-icon name="arrow-left"/>Left</button>

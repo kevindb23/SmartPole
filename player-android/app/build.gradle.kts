@@ -11,8 +11,8 @@ android {
         applicationId = "app.signage.player"
         minSdk = 19
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.4.5"
+        versionCode = 12
+        versionName = "1.5.0"
         multiDexEnabled = true
         // Server the player talks to unless one is set in the hidden menu. Override: -PserverUrl=https://host
         val server = (project.findProperty("serverUrl") as String?) ?: "http://126.209.31.171"

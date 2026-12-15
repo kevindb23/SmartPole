@@ -13,7 +13,7 @@
 
   var st = {
     mode: cfg.mode === 'custom' ? 'custom' : 'preset',
-    preset: cfg.preset, W: cfg.width, H: cfg.height,
+    preset: cfg.preset, W: cfg.width, H: cfg.height, orient: cfg.orientation === 'portrait' ? 'portrait' : 'landscape', presetRot: JSON.parse(JSON.stringify(cfg.presetRotations || {})),
     focusMode: cfg.focusMode || 'none', focusZone: cfg.focusZone,
     zones: JSON.parse(JSON.stringify(cfg.customZones)),
     sel: [], unit: 'pct', dirty: false, guides: [], cw: 0, ch: 0,
@@ -24,16 +24,19 @@
     z.align = { enabled: !!a.enabled, zoom: a.zoom === undefined ? 1 : +a.zoom, cx: a.cx === undefined ? 50 : +a.cx, cy: a.cy === undefined ? 50 : +a.cy };
     return z.align;
   }
+  // Sizes are kept in the chosen orientation: landscape is wide, portrait is tall.
+  function fitOrient(w, h, o) { var lo = Math.min(w, h), hi = Math.max(w, h); return o === 'portrait' ? [lo, hi] : [hi, lo]; }
+  function presetKeyFor(w, h) { var k = w + 'x' + h; return cfg.screenPresets.some(function (x) { return x.key === k; }) ? k : 'custom'; }
   st.zones.forEach(ensureAlign);
   var plById = {};
   cfg.playlists.forEach(function (p) { plById[p.id] = p; });
   var undoStack = [], redoStack = [];
 
   /* ---------- helpers ---------- */
-  function snapshot() { return JSON.stringify({ zones: st.zones, fm: st.focusMode, fz: st.focusZone, pr: st.preset, W: st.W, H: st.H, mode: st.mode, rw: st.refW, rh: st.refH }); }
+  function snapshot() { return JSON.stringify({ zones: st.zones, fm: st.focusMode, fz: st.focusZone, pr: st.preset, W: st.W, H: st.H, or: st.orient, pq: st.presetRot, mode: st.mode, rw: st.refW, rh: st.refH }); }
   function restore(s) {
     var o = JSON.parse(s);
-    st.zones = o.zones; st.focusMode = o.fm; st.focusZone = o.fz; st.preset = o.pr; st.W = o.W; st.H = o.H; st.mode = o.mode; st.refW = o.rw || st.refW; st.refH = o.rh || st.refH;
+    st.zones = o.zones; st.focusMode = o.fm; st.focusZone = o.fz; st.preset = o.pr; st.W = o.W; st.H = o.H; st.orient = o.or || st.orient; st.presetRot = o.pq || {}; st.mode = o.mode; st.refW = o.rw || st.refW; st.refH = o.rh || st.refH;
     st.sel = st.sel.filter(function (id) { return viewZones().some(function (z) { return z.id === id; }); });
   }
   function commit() {
@@ -56,8 +59,10 @@
   }
   function viewZones() {
     if (st.mode === 'custom') { return st.zones; }
-    return cfg.presetZones.map(function (z) { return Object.assign({}, z, presetContent(z.id)); });
+    return cfg.presetZones.map(function (z) { return Object.assign({}, z, presetContent(z.id), { rotate: st.presetRot[z.id] || 0 }); });
   }
+  /** Degrees a box's content is turned: 0, 90, 180 or 270. Custom boxes keep it on the box; preset boxes in st.presetRot. */
+  function rotOf(z) { return st.mode === 'custom' ? (z.rotate || 0) : (st.presetRot[z.id] || 0); }
   function byId(id) { var a = viewZones().filter(function (z) { return z.id === id; }); return a[0] || null; }
   function selZones() { return st.sel.map(byId).filter(Boolean); }
   function nextId() { var used = st.zones.map(function (z) { return z.id; }); for (var i = 0; i < 64; i++) { if (used.indexOf(i) === -1) { return i; } } return null; }
@@ -132,6 +137,7 @@
     document.querySelectorAll('[data-le-mode]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-le-mode') === st.mode ? 'true' : 'false'); });
     var ps = document.getElementById('zones-form'); if (ps) { ps.closest('section').hidden = custom; }
     var lf = document.getElementById('layout-form'); if (lf) { lf.closest('section').hidden = custom; }
+    document.querySelectorAll('[data-le-orient]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-le-orient') === st.orient ? 'true' : 'false'); b.disabled = readonly; });
     $('le-size').value = st.preset; $('le-w').value = st.W; $('le-h').value = st.H;
     $('le-w').disabled = $('le-h').disabled = st.preset !== 'custom' || readonly;
     $('le-focus-mode').value = st.focusMode;
@@ -145,6 +151,7 @@
       numbersFor(z);
       ['le-x', 'le-y', 'le-bw', 'le-bh'].forEach(function (i) { $(i).disabled = !custom || readonly || zs.length > 1; });
       $('le-fit').value = z.fit || 'contain'; $('le-fit').disabled = !custom || readonly;
+      document.querySelectorAll('[data-le-rot]').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.getAttribute('data-le-rot') === rotOf(z))); b.disabled = readonly; });
       $('le-focus').checked = st.focusZone === z.id && st.focusMode !== 'none';
       $('le-focus').disabled = readonly;
       document.querySelectorAll('[data-le-unit]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-le-unit') === st.unit ? 'true' : 'false'); });
@@ -412,7 +419,15 @@
   });
   $('le-size').addEventListener('change', function () {
     var k = $('le-size').value, p = cfg.screenPresets.filter(function (x) { return x.key === k; })[0];
-    st.preset = k; if (p) { st.W = p.w; st.H = p.h; } commit(); render();
+    st.preset = k; if (p) { var f = fitOrient(p.w, p.h, st.orient); st.W = f[0]; st.H = f[1]; } commit(); render();
+  });
+  document.querySelectorAll('[data-le-orient]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (readonly) { return; }
+      var o = b.getAttribute('data-le-orient'); if (o === st.orient) { return; }
+      st.orient = o; var f = fitOrient(st.W, st.H, o); st.W = f[0]; st.H = f[1];
+      st.preset = presetKeyFor(st.W, st.H); commit(); render();
+    });
   });
   ['le-w', 'le-h'].forEach(function (id) { $(id).addEventListener('change', function () { st.preset = 'custom'; setSize($('le-w').value, $('le-h').value); commit(); render(); }); });
   $('le-grid').addEventListener('change', layoutCanvas);
@@ -423,6 +438,14 @@
   document.querySelectorAll('[data-le-unit]').forEach(function (b) { b.addEventListener('click', function () { st.unit = b.getAttribute('data-le-unit'); syncControls(); }); });
   $('le-name').addEventListener('change', function () { var z = selZones()[0]; if (z && st.mode === 'custom') { z.name = $('le-name').value.trim().slice(0, 40) || z.name; commit(); render(); } });
   $('le-fit').addEventListener('change', function () { var z = selZones()[0]; if (z && st.mode === 'custom') { z.fit = $('le-fit').value; commit(); } });
+  document.querySelectorAll('[data-le-rot]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var z = selZones()[0]; if (!z || readonly) { return; }
+      var deg = +b.getAttribute('data-le-rot');
+      if (st.mode === 'custom') { z.rotate = deg; } else if (deg) { st.presetRot[z.id] = deg; } else { delete st.presetRot[z.id]; }
+      commit(); render();
+    });
+  });
   [['le-x', 'x'], ['le-y', 'y'], ['le-bw', 'w'], ['le-bh', 'h']].forEach(function (p) {
     $(p[0]).addEventListener('change', function () {
       var z = selZones()[0]; if (!z || st.mode !== 'custom') { return; }
@@ -450,9 +473,9 @@
   if (saveBtn) {
     saveBtn.addEventListener('click', function () {
       var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
-      var body = { reference_width: st.refW, reference_height: st.refH, layout_mode: st.mode, screen_preset: st.preset, screen_width: st.W, screen_height: st.H, focus_mode: st.focusMode, focus_zone: st.focusMode === 'none' ? null : st.focusZone };
+      var body = { preset_rotations: st.presetRot, reference_width: st.refW, reference_height: st.refH, layout_mode: st.mode, screen_preset: st.preset, screen_width: st.W, screen_height: st.H, orientation: st.orient, focus_mode: st.focusMode, focus_zone: st.focusMode === 'none' ? null : st.focusZone };
       if (st.mode === 'custom') {
-        body.zones = st.zones.map(function (z) { return { id: z.id, name: z.name, x: z.x, y: z.y, w: z.w, h: z.h, z: z.z || 0, fit: z.fit || 'contain', loopback: z.loopback, advertising: z.advertising, align: z.align }; });
+        body.zones = st.zones.map(function (z) { return { id: z.id, name: z.name, x: z.x, y: z.y, w: z.w, h: z.h, z: z.z || 0, fit: z.fit || 'contain', loopback: z.loopback, advertising: z.advertising, align: z.align, rotate: z.rotate || 0 }; });
       }
       saveBtn.disabled = true; say('Saving...');
       fetch(cfg.saveUrl, { method: 'PUT', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': token }, credentials: 'same-origin', body: JSON.stringify(body) })
@@ -577,10 +600,25 @@
   function rectsFor(z) { var info = contentInfo(z), zp = zonePx(z); return { info: info, zp: zp, r: M.alignRects(info.w, info.h, zp.w, zp.h, ensureAlign(z)) }; }
   /** The cropped content inside a canvas box. */
   function appendCrop(box, z) {
-    var o = rectsFor(z), k = (z.w / 100 * st.cw) / o.zp.w;
+    var o = rectsFor(z), k = (z.w / 100 * st.cw) / o.zp.w, deg = rotOf(z);
     var wrap = document.createElement('div'); wrap.className = 'le-crop';
-    var c = buildContent(o.info); c.style.left = o.r.draw.x * k + 'px'; c.style.top = o.r.draw.y * k + 'px'; c.style.width = o.r.draw.w * k + 'px'; c.style.height = o.r.draw.h * k + 'px';
-    wrap.appendChild(c); box.appendChild(wrap);
+    var c = buildContent(o.info);
+    if (deg === 90 || deg === 270) {
+      // A quarter turn: lay the content out in a frame the zone's height x width, centred on the box, then turn the frame.
+      var cwPx = z.w / 100 * st.cw, chPx = z.h / 100 * st.ch;
+      var rs = M.alignRects(o.info.w, o.info.h, o.zp.h, o.zp.w, ensureAlign(z));
+      var frame = document.createElement('div');
+      frame.style.position = 'absolute'; frame.style.width = o.zp.h * k + 'px'; frame.style.height = o.zp.w * k + 'px';
+      frame.style.left = (cwPx - o.zp.h * k) / 2 + 'px'; frame.style.top = (chPx - o.zp.w * k) / 2 + 'px';
+      frame.style.transform = 'rotate(' + deg + 'deg)';
+      c.style.left = rs.draw.x * k + 'px'; c.style.top = rs.draw.y * k + 'px'; c.style.width = rs.draw.w * k + 'px'; c.style.height = rs.draw.h * k + 'px';
+      frame.appendChild(c); wrap.appendChild(frame);
+    } else {
+      c.style.left = o.r.draw.x * k + 'px'; c.style.top = o.r.draw.y * k + 'px'; c.style.width = o.r.draw.w * k + 'px'; c.style.height = o.r.draw.h * k + 'px';
+      if (deg === 180) { c.style.transform = 'rotate(180deg)'; }
+      wrap.appendChild(c);
+    }
+    box.appendChild(wrap);
   }
   function syncAlignControls() {
     var z = azZone(), custom = st.mode === 'custom', on = !!(z && ensureAlign(z).enabled);

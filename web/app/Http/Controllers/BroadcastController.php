@@ -221,6 +221,9 @@ class BroadcastController extends Controller
             'screen_preset' => ['required', Rule::in(array_merge(array_keys($presets), ['custom']))],
             'screen_width' => ['nullable', 'integer', "between:$min,$max"],
             'screen_height' => ['nullable', 'integer', "between:$min,$max"],
+            'orientation' => ['nullable', Rule::in(['landscape', 'portrait'])],
+            'preset_rotations' => ['nullable', 'array', 'max:64'],
+            'preset_rotations.*' => ['nullable', Rule::in([0, 90, 180, 270])],
             'focus_mode' => ['nullable', Rule::in(['none', 'fit', 'center'])],
             'focus_zone' => ['nullable', 'integer', 'between:0,63'],
             'zones' => ['nullable', 'array', "max:$maxZones"],
@@ -232,6 +235,7 @@ class BroadcastController extends Controller
             'zones.*.h' => ['required', 'numeric', 'between:2,100'],
             'zones.*.z' => ['nullable', 'integer', 'between:0,99'],
             'zones.*.fit' => ['nullable', Rule::in(['contain', 'cover', 'stretch'])],
+            'zones.*.rotate' => ['nullable', Rule::in([0, 90, 180, 270])],
             'zones.*.align' => ['nullable', 'array'],
             'zones.*.align.enabled' => ['nullable', 'boolean'],
             'zones.*.align.zoom' => ['nullable', 'numeric', 'between:1,8'],
@@ -270,14 +274,27 @@ class BroadcastController extends Controller
         $preset = $d['screen_preset'];
         $w = $preset === 'custom' ? (int) $d['screen_width'] : (int) $presets[$preset]['w'];
         $h = $preset === 'custom' ? (int) $d['screen_height'] : (int) $presets[$preset]['h'];
+        $orient = $d['orientation'] ?? ($broadcast->orientation ?: 'landscape');
+        // A named orientation always fits the preset. Without one, a portrait broadcast stays tall; a landscape one keeps the size as given.
+        if ($preset !== 'custom' && (isset($d['orientation']) || $orient === 'portrait')) {
+            [$w, $h] = $this->fitOrientation($w, $h, $orient);
+        }
         $mode = $d['layout_mode'];
+        // Preset box rotations: only the boxes of this preset layout are kept, each 0, 90, 180 or 270.
+        $presetZoneIds = array_keys(config('signage.layouts')[$broadcast->layout]['zones'] ?? config('signage.layouts')['full']['zones']);
+        $presetRot = [];
+        foreach (($d['preset_rotations'] ?? []) as $zid => $deg) {
+            if (in_array((int) $zid, $presetZoneIds, true) && (int) $deg !== 0) {
+                $presetRot[(int) $zid] = (int) $deg;
+            }
+        }
         $zones = [];
         $assign = [];
         foreach (($mode === 'custom' ? ($d['zones'] ?? []) : []) as $z) {
             $zones[] = [
                 'id' => (int) $z['id'], 'name' => trim($z['name']),
                 'x' => round((float) $z['x'], 3), 'y' => round((float) $z['y'], 3), 'w' => round((float) $z['w'], 3), 'h' => round((float) $z['h'], 3),
-                'z' => (int) ($z['z'] ?? 0), 'fit' => $z['fit'] ?? 'contain',
+                'z' => (int) ($z['z'] ?? 0), 'fit' => $z['fit'] ?? 'contain', 'rotate' => (int) ($z['rotate'] ?? 0),
                 'align' => [
                     'enabled' => (bool) ($z['align']['enabled'] ?? false),
                     'zoom' => round((float) ($z['align']['zoom'] ?? 1), 3),
@@ -317,9 +334,9 @@ class BroadcastController extends Controller
         $refW = (int) ($d['reference_width'] ?? ($broadcast->reference_width ?: 1920));
         $refH = (int) ($d['reference_height'] ?? ($broadcast->reference_height ?: 1080));
 
-        DB::transaction(function () use ($broadcast, $mode, $preset, $w, $h, $zones, $assign, $found, $focusMode, $focusZone, $refW, $refH) {
+        DB::transaction(function () use ($broadcast, $mode, $preset, $w, $h, $orient, $zones, $assign, $found, $focusMode, $focusZone, $refW, $refH, $presetRot) {
             $broadcast->update([
-                'layout_mode' => $mode, 'screen_preset' => $preset, 'screen_width' => $w, 'screen_height' => $h,
+                'layout_mode' => $mode, 'screen_preset' => $preset, 'screen_width' => $w, 'screen_height' => $h, 'orientation' => $orient, 'preset_rotations' => $presetRot,
                 'focus_mode' => $focusMode, 'focus_zone' => $focusZone,
                 'reference_width' => $refW,
                 'reference_height' => $refH,
@@ -479,6 +496,15 @@ class BroadcastController extends Controller
         ];
     }
 
+    /** Puts a width and height in the chosen orientation: landscape is wide, portrait is tall. */
+    private function fitOrientation(int $w, int $h, string $orientation): array
+    {
+        $long = max($w, $h);
+        $short = min($w, $h);
+
+        return $orientation === 'portrait' ? [$short, $long] : [$long, $short];
+    }
+
     /** Data the layout editor needs: both layout kinds as percentage zones plus the content assigned to each. */
     private function editorData(Broadcast $broadcast, $playlists): array
     {
@@ -494,12 +520,13 @@ class BroadcastController extends Controller
         $layout = $layouts[$broadcast->layout] ?? $layouts['full'];
         foreach ($layout['zones'] as $i => $r) {
             $rows = $by->get($i, collect());
-            $presetZones[] = ['id' => $i, 'name' => 'Zone '.($i + 1), 'x' => (float) $r[0], 'y' => (float) $r[1], 'w' => (float) $r[2], 'h' => (float) $r[3], 'z' => 0, 'fit' => 'contain',
+            $presetZones[] = ['id' => $i, 'name' => 'Zone '.($i + 1), 'x' => (float) $r[0], 'y' => (float) $r[1], 'w' => (float) $r[2], 'h' => (float) $r[3], 'z' => 0, 'fit' => 'contain', 'rotate' => (int) ($broadcast->preset_rotations[$i] ?? 0),
                 'loopback' => $rows->where('kind', Playlist::LOOPBACK)->pluck('id')->values()->all(), 'advertising' => $rows->where('kind', Playlist::ADVERTISING)->pluck('id')->values()->all()];
         }
 
         return [
             'mode' => $broadcast->layout_mode,
+            'orientation' => $broadcast->orientation ?: 'landscape',
             'preset' => $broadcast->screen_preset,
             'width' => (int) $broadcast->screen_width,
             'height' => (int) $broadcast->screen_height,
@@ -508,6 +535,7 @@ class BroadcastController extends Controller
             'refW' => (int) ($broadcast->reference_width ?: 1920),
             'refH' => (int) ($broadcast->reference_height ?: 1080),
             'customZones' => $custom,
+            'presetRotations' => (object) array_map('intval', (array) $broadcast->preset_rotations),
             'presetZones' => $presetZones,
             'files' => \App\Models\MediaFile::where('account_id', $broadcast->account_id)->whereIn('kind', ['image', 'video'])->orderBy('name')->limit(300)->get()->map(fn ($f) => [
                 'id' => $f->id, 'name' => $f->name, 'kind' => $f->kind, 'size' => (int) $f->size, 'src' => route('files.preview', $f->id),

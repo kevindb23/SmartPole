@@ -3,6 +3,7 @@ package app.signage.player
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -110,7 +111,7 @@ class MainActivity : Activity() {
         engine.start()
 
         scope.launch { engine.ui.collect { lastUi = it; render() } }
-        scope.launch { engine.manifest.collect { playback.apply(it); render() } }
+        scope.launch { engine.manifest.collect { applyOrientation(it); playback.apply(it); render() } }
         scope.launch { engine.settings.collect { applySettings(it) } }
     }
 
@@ -218,6 +219,13 @@ class MainActivity : Activity() {
         menuOpen = false
         menuAuto = false
         render()
+    }
+
+    /** Portrait broadcasts turn the activity upright. Idle, setup and pairing stay landscape, as before. */
+    private fun applyOrientation(m: Manifest?) {
+        val portrait = m != null && m.isPlay && ScreenOrientation.isPortrait(m.orientation)
+        val want = if (portrait) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        if (requestedOrientation != want) requestedOrientation = want
     }
 
     private fun render() {

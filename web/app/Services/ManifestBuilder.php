@@ -59,6 +59,7 @@ class ManifestBuilder
                 'x' => $d['x'], 'y' => $d['y'], 'w' => $d['w'], 'h' => $d['h'],
                 'z' => $d['z'],
                 'fit' => $d['fit'],
+                'rotate' => $d['rotate'],
                 'align' => $d['align'],
                 'loopback' => $loop,
                 'advertising' => $adv,
@@ -80,7 +81,7 @@ class ManifestBuilder
                 'name' => $broadcast->name,
                 'layout' => $custom ? 'custom' : $broadcast->layout,
                 'layout_mode' => $custom ? 'custom' : 'preset',
-                'screen' => ['width' => (int) $broadcast->screen_width, 'height' => (int) $broadcast->screen_height],
+                'screen' => ['width' => (int) $broadcast->screen_width, 'height' => (int) $broadcast->screen_height, 'orientation' => $broadcast->orientation === 'portrait' ? 'portrait' : 'landscape'],
                 'focus' => ['zone' => $focusMode === 'none' ? null : (int) $broadcast->focus_zone, 'mode' => $focusMode],
                 'zones' => $zones,
                 'schedule' => [
@@ -111,7 +112,7 @@ class ManifestBuilder
                 $out[] = [
                     'id' => (int) $z['id'], 'name' => (string) ($z['name'] ?? 'Zone'),
                     'x' => round((float) $z['x'], 3), 'y' => round((float) $z['y'], 3), 'w' => round((float) $z['w'], 3), 'h' => round((float) $z['h'], 3),
-                    'z' => (int) ($z['z'] ?? 0), 'fit' => (string) ($z['fit'] ?? 'contain'),
+                    'z' => (int) ($z['z'] ?? 0), 'fit' => (string) ($z['fit'] ?? 'contain'), 'rotate' => $this->rotation($z['rotate'] ?? 0),
                     'align' => $this->align($z['align'] ?? null),
                 ];
             }
@@ -122,10 +123,18 @@ class ManifestBuilder
         $layout = $layouts[$broadcast->layout] ?? $layouts['full'];
         $out = [];
         foreach ($layout['zones'] as $i => $r) {
-            $out[] = ['id' => $i, 'name' => 'Zone '.($i + 1), 'x' => (float) $r[0], 'y' => (float) $r[1], 'w' => (float) $r[2], 'h' => (float) $r[3], 'z' => 0, 'fit' => 'contain', 'align' => LayoutMath::defaultAlign()];
+            $out[] = ['id' => $i, 'name' => 'Zone '.($i + 1), 'x' => (float) $r[0], 'y' => (float) $r[1], 'w' => (float) $r[2], 'h' => (float) $r[3], 'z' => 0, 'fit' => 'contain', 'rotate' => $this->rotation($broadcast->preset_rotations[$i] ?? 0), 'align' => LayoutMath::defaultAlign()];
         }
 
         return $out;
+    }
+
+    /** A box rotation in degrees: only 90, 180 and 270 turn it; anything else is upright. */
+    private function rotation($value): int
+    {
+        $deg = (int) $value;
+
+        return in_array($deg, [90, 180, 270], true) ? $deg : 0;
     }
 
     /** Manual alignment of content in a zone; missing or invalid data means disabled, centred, zoom 1. */

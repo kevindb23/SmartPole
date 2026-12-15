@@ -38,12 +38,18 @@ data class PlaylistM(val id: Int, val name: String, val mix: Boolean, val tracks
 /** Manual alignment of the content inside a zone (custom layouts). */
 data class Align(val zoom: Float, val cx: Float, val cy: Float)
 
-data class Zone(val index: Int, val rect: FloatArray, val loop: List<PlaylistM>, val ads: List<PlaylistM>, val z: Int = 0, val fit: String = "contain", val align: Align? = null, val audio: ZoneAudio? = null)
+/** rotate: 0, 90, 180 or 270 degrees clockwise. The box is turned on screen; its content turns with it. */
+data class Zone(val index: Int, val rect: FloatArray, val loop: List<PlaylistM>, val ads: List<PlaylistM>, val z: Int = 0, val fit: String = "contain", val align: Align? = null, val audio: ZoneAudio? = null, val rotate: Int = 0)
 
 data class ScheduleM(
     val dateFrom: String?, val dateTo: String?, val timeFrom: String?, val timeTo: String?,
     val weekdays: Int, val timezone: String,
 )
+
+/** Screen orientation sent with the broadcast. Only "portrait" turns the screen; anything else is landscape. */
+object ScreenOrientation {
+    fun isPortrait(value: String?): Boolean = value?.trim()?.lowercase() == "portrait"
+}
 
 data class Manifest(
     val version: String,
@@ -58,6 +64,7 @@ data class Manifest(
     val focusMode: String = "none",
     val schedule: ScheduleM?,
     val files: List<FileSpec>,
+    val orientation: String = "landscape",
 ) {
     val isPlay get() = action == "play" && zones.isNotEmpty()
 
@@ -66,9 +73,9 @@ data class Manifest(
             val b = o.optJSONObject("broadcast")
             val zones = ArrayList<Zone>()
             var sched: ScheduleM? = null
-            var sw = 0f; var sh = 0f; var fz: Int? = null; var fm = "none"
+            var sw = 0f; var sh = 0f; var fz: Int? = null; var fm = "none"; var so = "landscape"
             if (b != null) {
-                b.optJSONObject("screen")?.let { sw = it.optDouble("width", 0.0).toFloat(); sh = it.optDouble("height", 0.0).toFloat() }
+                b.optJSONObject("screen")?.let { sw = it.optDouble("width", 0.0).toFloat(); sh = it.optDouble("height", 0.0).toFloat(); so = it.optString("orientation", "landscape") }
                 b.optJSONObject("focus")?.let {
                     if (!it.isNull("zone")) fz = it.optInt("zone")
                     fm = it.optString("mode", "none")
@@ -94,6 +101,7 @@ data class Manifest(
                                 Align(it.optDouble("zoom", 1.0).toFloat().coerceIn(1f, 8f), it.optDouble("cx", 50.0).toFloat().coerceIn(0f, 100f), it.optDouble("cy", 50.0).toFloat().coerceIn(0f, 100f))
                             },
                             zoneAudio(z.optJSONObject("audio")),
+                            rotate = z.optInt("rotate", 0).let { if (it == 90 || it == 180 || it == 270) it else 0 },
                         )
                     )
                 }
@@ -107,7 +115,7 @@ data class Manifest(
                 val f = fa.getJSONObject(i)
                 files.add(FileSpec(f.getString("uuid"), f.getLong("size"), f.getString("sha256").lowercase()))
             }
-            return Manifest(o.getString("version"), o.optInt("revision", 0), o.optString("action", "stop"), b?.str("name"), b?.str("layout"), zones, sw, sh, fz, fm, sched, files)
+            return Manifest(o.getString("version"), o.optInt("revision", 0), o.optString("action", "stop"), b?.str("name"), b?.str("layout"), zones, sw, sh, fz, fm, sched, files, so)
         }
 
         /** The box audio track, or null when absent or without a file. */
