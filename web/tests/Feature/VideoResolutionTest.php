@@ -154,6 +154,17 @@ class VideoResolutionTest extends FeatureTestCase
         $this->assertSame([640, 360], $e->targetSize(640, 360, 720), 'a smaller video is not scaled up');
     }
 
+    public function test_each_copy_declares_the_lowest_h264_level_that_fits_it(): void
+    {
+        $e = app(VideoEncoder::class);
+
+        $this->assertSame('2.1', $e->levelFor(480, 270, 15.0));
+        $this->assertSame('3.0', $e->levelFor(640, 360, 30.0));
+        $this->assertSame('3.1', $e->levelFor(852, 480, 30.0));
+        $this->assertSame('3.1', $e->levelFor(1280, 720, 30.0));
+        $this->assertSame('4.0', $e->levelFor(1920, 1080, 30.0));
+    }
+
     public function test_a_copy_at_another_resolution_does_not_match_the_profile(): void
     {
         $e = app(VideoEncoder::class);

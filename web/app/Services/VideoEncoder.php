@@ -224,6 +224,23 @@ class VideoEncoder
         return $moov !== null && ($mdat === null || $moov < $mdat);
     }
 
+    /**
+     * The lowest H.264 level that fits the output: its size in macroblocks and its macroblocks per second.
+     * Old decoders refuse the higher levels, so a small copy must not declare level 4.0.
+     * Limits from the H.264 level table: [level, max macroblocks per frame, max macroblocks per second].
+     */
+    public function levelFor(int $w, int $h, float $fps): string
+    {
+        $frame = (int) ceil($w / 16) * (int) ceil($h / 16);
+        foreach ([['2.1', 792, 19800], ['3.0', 1620, 40500], ['3.1', 3600, 108000], ['4.0', 8192, 245760]] as [$level, $maxFrame, $maxRate]) {
+            if ($frame <= $maxFrame && $frame * $fps <= $maxRate + 1) {
+                return $level;
+            }
+        }
+
+        return '4.0';
+    }
+
     /** The ffmpeg arguments that produce the player profile from a source with this probe. */
     public function arguments(string $input, string $output, array $probe, int $maxShort = self::MAX_SHORT_SIDE): array
     {
@@ -245,9 +262,11 @@ class VideoEncoder
             array_push($args, '-vf', implode(',', $filters));
         }
 
+        $outFps = min((float) ($fps ?? self::MAX_FPS), (float) self::MAX_FPS);
+
         return array_merge($args, [
             // -color_range tv: a full-range (yuvj420p) source otherwise stays yuvj420p, which fails the player check.
-            '-c:v', 'libx264', '-profile:v', 'baseline', '-level:v', '4.0', '-pix_fmt', 'yuv420p', '-color_range', 'tv',
+            '-c:v', 'libx264', '-profile:v', 'baseline', '-level:v', $this->levelFor($tw, $th, $outFps), '-pix_fmt', 'yuv420p', '-color_range', 'tv',
             '-preset', 'medium', '-crf', '23', '-maxrate', '6M', '-bufsize', '12M',
             '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '48000',
             '-movflags', '+faststart', '-f', 'mp4', $output,
