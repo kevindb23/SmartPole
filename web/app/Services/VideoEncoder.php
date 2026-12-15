@@ -237,7 +237,8 @@ class VideoEncoder
         }
 
         return array_merge($args, [
-            '-c:v', 'libx264', '-profile:v', 'baseline', '-level:v', '4.0', '-pix_fmt', 'yuv420p',
+            // -color_range tv: a full-range (yuvj420p) source otherwise stays yuvj420p, which fails the player check.
+            '-c:v', 'libx264', '-profile:v', 'baseline', '-level:v', '4.0', '-pix_fmt', 'yuv420p', '-color_range', 'tv',
             '-preset', 'medium', '-crf', '23', '-maxrate', '6M', '-bufsize', '12M',
             '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '48000',
             '-movflags', '+faststart', '-f', 'mp4', $output,

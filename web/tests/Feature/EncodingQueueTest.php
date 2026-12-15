@@ -81,6 +81,41 @@ class EncodingQueueTest extends FeatureTestCase
         $this->assertSame('Adverts', $item['folder']);
     }
 
+    public function test_queue_reports_a_missing_worker_when_videos_wait(): void
+    {
+        $o = $this->owner();
+        $this->video($o, 'waiting.mp4', MediaFile::PENDING);
+        \Illuminate\Support\Facades\Cache::forget(\App\Support\EncodingWorker::HEARTBEAT_KEY);
+
+        $data = $this->actingAs($o)->getJson(route('files.queue'))->assertOk()->json();
+        $this->assertFalse($data['worker']['running']);
+        $this->assertNull($data['worker']['last_seen']);
+
+        \Illuminate\Support\Facades\Cache::put(\App\Support\EncodingWorker::HEARTBEAT_KEY, now()->timestamp, now()->addMinutes(10));
+        $this->assertTrue($this->actingAs($o)->getJson(route('files.queue'))->json('worker.running'));
+    }
+
+    public function test_worker_counts_as_running_while_a_video_is_encoding(): void
+    {
+        $now = 1_000_000;
+        $this->assertFalse(\App\Support\EncodingWorker::running(false, null, $now));
+        $this->assertFalse(\App\Support\EncodingWorker::running(false, $now - 300, $now));
+        $this->assertTrue(\App\Support\EncodingWorker::running(false, $now - 30, $now));
+        $this->assertTrue(\App\Support\EncodingWorker::running(true, null, $now));
+    }
+
+    public function test_queue_passes_on_a_missing_ffmpeg_message(): void
+    {
+        $o = $this->owner();
+        \Illuminate\Support\Facades\Cache::forget('signage.encoder-check');
+        $this->app->instance(\App\Services\VideoEncoder::class, new class(app(\App\Services\FileStorage::class)) extends \App\Services\VideoEncoder {
+            public function unavailable(): ?string { return 'FFmpeg was not found. Install FFmpeg.'; }
+        });
+
+        $data = $this->actingAs($o)->getJson(route('files.queue'))->assertOk()->json();
+        $this->assertSame('FFmpeg was not found. Install FFmpeg.', $data['encoder_error']);
+    }
+
     public function test_queue_needs_a_signed_in_user(): void
     {
         $this->getJson(route('files.queue'))->assertUnauthorized();

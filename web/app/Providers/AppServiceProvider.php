@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 
+use App\Support\EncodingWorker;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +25,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // The queue worker records that it is alive, so the Encoding queue dialog can say when none is running.
+        $beat = fn () => Cache::put(EncodingWorker::HEARTBEAT_KEY, now()->timestamp, now()->addMinutes(10));
+        Queue::looping($beat);
+        Queue::before($beat);
+
         // Manifest media URLs are built with url(); never emit http:// links in production
         // (a TLS-terminating proxy without trusted-proxy config would otherwise produce them).
         if (self::shouldForceHttps(config('signage.force_https'), $this->app->isProduction())) {

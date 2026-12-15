@@ -9,7 +9,10 @@ use App\Jobs\EncodeVideo;
 use App\Models\User;
 use App\Services\BroadcastDispatcher;
 use App\Services\FileStorage;
+use App\Services\VideoEncoder;
+use App\Support\EncodingWorker;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -249,7 +252,7 @@ class FileController extends Controller
      * The encoding queue for the Files page dialog: videos waiting, encoding or failed, plus the
      * ones that became ready in the last hour. Read-only, so every signed-in user may see it.
      */
-    public function queue(Request $request)
+    public function queue(Request $request, VideoEncoder $encoder)
     {
         $videos = MediaFile::where('account_id', $request->user()->accountId())
             ->where('kind', 'video')
@@ -277,13 +280,23 @@ class FileController extends Controller
             'updated_at' => $f->updated_at?->toIso8601String(),
         ])->values();
 
+        $processing = $active->where('playback_status', MediaFile::PROCESSING)->count();
+        $pending = $active->where('playback_status', MediaFile::PENDING)->count();
+        $lastSeen = EncodingWorker::lastSeen();
+
         return response()->json([
             'items' => $items,
             'counts' => [
-                'processing' => $active->where('playback_status', MediaFile::PROCESSING)->count(),
-                'pending' => $active->where('playback_status', MediaFile::PENDING)->count(),
+                'processing' => $processing,
+                'pending' => $pending,
                 'failed' => $active->where('playback_status', MediaFile::FAILED)->count(),
             ],
+            'worker' => [
+                'running' => EncodingWorker::running($processing > 0, $lastSeen),
+                'last_seen' => $lastSeen ? date('c', $lastSeen) : null,
+            ],
+            // FFmpeg is checked at most once a minute, because this endpoint is polled every 3 seconds.
+            'encoder_error' => Cache::remember('signage.encoder-check', 60, fn () => ['error' => $encoder->unavailable()])['error'],
             'checked_at' => now()->toIso8601String(),
         ]);
     }

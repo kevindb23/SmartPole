@@ -116,6 +116,9 @@ class VideoEncodingTest extends FeatureTestCase
         $this->assertSame([640, 358], $e->targetSize(641, 359));
 
         $args = $e->arguments('in.mp4', 'out.mp4', $this->probe(3840, 2160, 60, 'High', 40, 'yuv420p'));
+        $at = array_search('-color_range', $args, true);
+        $this->assertNotFalse($at, 'limited colour range is forced for full-range sources');
+        $this->assertSame('tv', $args[$at + 1]);
         $this->assertContains('scale=1920:1080,fps=30', $args);
         $this->assertContains('baseline', $args);
         $this->assertContains('+faststart', $args);

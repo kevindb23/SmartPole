@@ -170,6 +170,7 @@ td.actions-col { text-align: right; white-space: nowrap; }
 /* Encoding queue dialog: plain text at 16px or larger, no boxes. */
 .queue-summary { font-size: 16px; margin: 0 0 var(--s1); }
 .queue-note { font-size: 16px; color: var(--muted); margin: 0 0 var(--s2); }
+.queue-warning { font-size: 16px; color: var(--danger); font-weight: 600; margin: 0 0 var(--s2); }
 .queue-list { font-size: 16px; }
 .queue-list thead th { font-size: 16px; color: var(--muted); }
 .queue-list .queue-status.processing { color: var(--accent); font-weight: 600; }

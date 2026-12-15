@@ -112,6 +112,7 @@
   <div class="dlg-head"><h2>Encoding queue</h2></div>
   <div class="dlg-body">
     <p id="queue-summary" class="queue-summary" role="status" aria-live="polite">Loading the queue...</p>
+    <p id="queue-warning" class="queue-warning hidden" role="alert"></p>
     <p class="queue-note">Videos are encoded for players in the background. Items stay Waiting if the queue worker is not running (see the README).</p>
     <div id="queue-empty" class="empty hidden">Nothing is waiting for encoding.</div>
     <div class="table-wrap hidden" id="queue-wrap"><table class="queue-list">

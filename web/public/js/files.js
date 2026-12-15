@@ -186,6 +186,7 @@
   if (!qdlg) { return; }
   var url = qdlg.getAttribute('data-queue-url');
   var summary = document.getElementById('queue-summary');
+  var warning = document.getElementById('queue-warning');
   var empty = document.getElementById('queue-empty');
   var wrap = document.getElementById('queue-wrap');
   var rows = document.getElementById('queue-rows');
@@ -210,6 +211,15 @@
 
   function render(data) {
     summary.textContent = countText(data.counts) + '. Updated ' + new Date(data.checked_at).toLocaleTimeString() + '.';
+    // Say why nothing is moving, instead of leaving the queue to sit silently.
+    var problem = '';
+    if (data.encoder_error) {
+      problem = data.encoder_error + ' To install FFmpeg, run: winget install Gyan.FFmpeg';
+    } else if (!data.worker.running && data.counts.pending > 0) {
+      problem = 'No queue worker is running, so waiting videos will not be encoded. Start it with: php artisan queue:work --timeout=7200 (see the README).';
+    }
+    warning.textContent = problem;
+    warning.classList.toggle('hidden', problem === '');
     rows.textContent = '';
     data.items.forEach(function (it) {
       var tr = document.createElement('tr');
