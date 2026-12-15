@@ -91,7 +91,7 @@
     </div>
     <div class="le-az-row">
       <div class="le-az-stagewrap" id="le-az-stagewrap">
-        <div class="le-az-stage" id="le-az-stage" tabindex="0" aria-label="Content under the window" title="Drag to pan. Wheel to zoom. Arrow keys nudge by 0.5%. Alt turns snapping off.">
+        <div class="le-az-turn" id="le-az-turn"><div class="le-az-stage" id="le-az-stage" tabindex="0" aria-label="Content under the window" title="Drag to pan. Wheel to zoom. Arrow keys nudge by 0.5%. Alt turns snapping off.">
           <div class="le-az-content" id="le-az-content">
             <video id="le-az-video" muted loop playsinline preload="auto" hidden></video>
             <img id="le-az-img" alt="" draggable="false" hidden>
@@ -100,7 +100,7 @@
           <div class="le-shade" data-s="t"></div><div class="le-shade" data-s="b"></div><div class="le-shade" data-s="l"></div><div class="le-shade" data-s="r"></div>
           <div class="le-win" id="le-az-win"></div>
           <div class="le-guides" id="le-az-guides"></div>
-        </div>
+        </div></div>
         <div class="le-az-player" id="le-az-player">
           <button type="button" class="btn secondary small" id="le-az-play"><x-icon name="play"/>Play</button>
           <button type="button" class="btn secondary small" id="le-az-pause"><x-icon name="stop"/>Pause</button>

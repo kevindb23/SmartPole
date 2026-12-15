@@ -671,7 +671,11 @@
     if (!z || !ensureAlign(z).enabled) { panel.hidden = true; if (!azVideo.paused) { azVideo.pause(); } return; }
     panel.hidden = false;
     fillSourcePicker(z);
-    var o = rectsFor(z), a = o.r, zw = o.zp.w, zh = o.zp.h, stage = azStage;
+    // A turned box: lay the picture out in the box's swapped frame (height x width), then turn the stage like the box.
+    var deg = rotOf(z), sw = deg === 90 || deg === 270;
+    var o0 = rectsFor(z), o = o0;
+    if (sw) { o = { info: o0.info, zp: { w: o0.zp.h, h: o0.zp.w }, r: M.alignRects(o0.info.w, o0.info.h, o0.zp.h, o0.zp.w, ensureAlign(z)) }; }
+    var a = o.r, zw = o.zp.w, zh = o.zp.h, stage = azStage;
     showMedia(o.info);
     var th = $('le-az-thumb'); th.hidden = !o.info.item; if (o.info.item) { th.src = o.info.item.kind === 'image' ? o.info.item.src : ''; th.hidden = o.info.item.kind !== 'image'; }
     var wrapW = $('le-az-stagewrap').clientWidth || panel.clientWidth || 760;
@@ -684,6 +688,18 @@
     var ox = fitsX ? 0 : cwid / 2 - (zw / 2 - a.draw.x) * k, oy = fitsY ? 0 : chei / 2 - (zh / 2 - a.draw.y) * k;
     cwid = Math.round(cwid); chei = Math.round(chei);
     stage.style.width = cwid + 'px'; stage.style.height = chei + 'px'; stage._k = k;
+    // A turned box: the stage is laid out in the swapped frame and turned about its centre inside a box of the
+    // turned footprint, so the preview takes the same room as the box and the crop window matches the player.
+    var turn = $('le-az-turn');
+    stage._deg = sw ? deg : 0;
+    if (sw) {
+      turn.style.width = chei + 'px'; turn.style.height = cwid + 'px';
+      stage.style.position = 'absolute'; stage.style.left = ((chei - cwid) / 2) + 'px'; stage.style.top = ((cwid - chei) / 2) + 'px';
+      stage.style.maxWidth = 'none'; stage.style.transform = 'rotate(' + deg + 'deg)';
+    } else {
+      turn.style.width = ''; turn.style.height = '';
+      stage.style.position = ''; stage.style.left = ''; stage.style.top = ''; stage.style.maxWidth = ''; stage.style.transform = '';
+    }
     azContent.style.left = ox + 'px'; azContent.style.top = oy + 'px'; azContent.style.width = a.draw.w * k + 'px'; azContent.style.height = a.draw.h * k + 'px';
     var wl = ox - a.draw.x * k, wt = oy - a.draw.y * k, ww = zw * k, wh = zh * k;
     azWin.style.left = wl + 'px'; azWin.style.top = wt + 'px'; azWin.style.width = ww + 'px'; azWin.style.height = wh + 'px';
@@ -715,6 +731,11 @@
     if (final) { commit(); render(); } else { renderAlign(); updateCrops(); }
   }
   function updateCrops() { st.zones.forEach(function (z) { var b = canvas.querySelector('.le-box[data-id="' + z.id + '"]'); if (!b || !z.align.enabled) { return; } var old = b.querySelector('.le-crop'); if (old) { old.remove(); } appendCrop(b, z); }); }
+  /** Maps a screen vector onto the alignment stage's own axes (undoes the stage's turn). */
+  function toStage(x, y) {
+    var t = ((azStage._deg || 0) * Math.PI) / 180, c = Math.round(Math.cos(t) * 1e9) / 1e9, s = Math.round(Math.sin(t) * 1e9) / 1e9;
+    return [x * c + y * s, -x * s + y * c];
+  }
   (function bindAlign() {
     var stage = $('le-az-stage');
     stage.addEventListener('pointerdown', function (e) {
@@ -726,7 +747,8 @@
     });
     stage.addEventListener('pointermove', function (e) {
       if (!azDrag) { return; }
-      var o = azDrag.o, k = stage._k, dx = azDrag.draw.x + (e.clientX - azDrag.x) / k, dy = azDrag.draw.y + (e.clientY - azDrag.y) / k;
+      var o = azDrag.o, k = stage._k, v = toStage(e.clientX - azDrag.x, e.clientY - azDrag.y);
+      var dx = azDrag.draw.x + v[0] / k, dy = azDrag.draw.y + v[1] / k;
       var zw = o.zp.w, zh = o.zp.h, dw = o.r.draw.w, dh = o.r.draw.h;
       var cx = (zw / 2 - dx) / dw * 100, cy = (zh / 2 - dy) / dh * 100;
       st.azGuides = [];
@@ -746,6 +768,7 @@
     stage.addEventListener('keydown', function (e) {
       var z = azZone(); if (!z || readonly) { return; }
       var d = { ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, -0.5], ArrowDown: [0, 0.5] }[e.key]; if (!d) { return; }
+      d = toStage(d[0], d[1]);
       e.preventDefault(); var a = ensureAlign(z); setAlign(z, { cx: a.cx + d[0], cy: a.cy + d[1] }, true); $('le-az-stage').focus();
     });
     function cur() { return azZone(); }
