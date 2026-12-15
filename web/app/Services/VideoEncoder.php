@@ -15,30 +15,11 @@ use Illuminate\Support\Str;
  */
 class VideoEncoder
 {
+    public const MAX_LONG_SIDE = 1920;
+    public const MAX_SHORT_SIDE = 1080;
     public const MAX_FPS = 30;
-    // Baseline only: the one H.264 profile the old Android decoders (API 19 emulator, MXQ-class boxes) play.
-    public const PROFILES = ['Baseline', 'Constrained Baseline'];
-
-    /**
-     * The largest short side a player copy may have (the height of a landscape video). SIGNAGE_MAX_HEIGHT, default 1080:
-     * videos keep their original resolution up to 1080p. Lower it only for weak boxes; the picture is scaled to fit.
-     */
-    public function maxShortSide(): int
-    {
-        return max(16, (int) config('signage.video_max_height', 1080));
-    }
-
-    /** The largest long side: 16:9 at the short-side limit (1280 for 720). */
-    public function maxLongSide(): int
-    {
-        return (int) round($this->maxShortSide() * 16 / 9);
-    }
-
-    /** The H.264 level the size needs, as ffprobe reports it: 3.1 (31) covers 720p, 4.0 (40) covers 1080p. */
-    public function maxLevel(): int
-    {
-        return $this->maxShortSide() <= 720 ? 31 : 40;
-    }
+    public const MAX_LEVEL = 40;          // ffprobe reports H.264 level 4.0 as 40
+    public const PROFILES = ['Baseline', 'Constrained Baseline', 'Main'];
 
     public function __construct(private FileStorage $storage)
     {
@@ -148,7 +129,7 @@ class VideoEncoder
         }
         $long = max($w, $h);
         $short = min($w, $h);
-        $factor = min(1.0, $this->maxLongSide() / $long, $this->maxShortSide() / $short);
+        $factor = min(1.0, self::MAX_LONG_SIDE / $long, self::MAX_SHORT_SIDE / $short);
 
         return [$this->even($w * $factor), $this->even($h * $factor)];
     }
@@ -168,14 +149,14 @@ class VideoEncoder
         if (! $v || ($v['codec_name'] ?? null) !== 'h264') {
             return false;
         }
-        if (! in_array($v['profile'] ?? null, self::PROFILES, true) || (int) ($v['level'] ?? 999) > $this->maxLevel()) {
+        if (! in_array($v['profile'] ?? null, self::PROFILES, true) || (int) ($v['level'] ?? 999) > self::MAX_LEVEL) {
             return false;
         }
         if (($v['pix_fmt'] ?? null) !== 'yuv420p' || $this->rotation($v) !== 0) {
             return false;
         }
         [$w, $h] = $this->displaySize($v);
-        if ($w <= 0 || $h <= 0 || $w % 2 || $h % 2 || max($w, $h) > $this->maxLongSide() || min($w, $h) > $this->maxShortSide()) {
+        if ($w <= 0 || $h <= 0 || $w % 2 || $h % 2 || max($w, $h) > self::MAX_LONG_SIDE || min($w, $h) > self::MAX_SHORT_SIDE) {
             return false;
         }
         $fps = $this->frameRate($v);
@@ -257,8 +238,8 @@ class VideoEncoder
 
         return array_merge($args, [
             // -color_range tv: a full-range (yuvj420p) source otherwise stays yuvj420p, which fails the player check.
-            '-c:v', 'libx264', '-profile:v', 'baseline', '-level:v', sprintf('%.1f', $this->maxLevel() / 10), '-pix_fmt', 'yuv420p', '-color_range', 'tv',
-            '-preset', 'medium', '-crf', '23', '-maxrate', $this->maxShortSide() <= 720 ? '4M' : '6M', '-bufsize', $this->maxShortSide() <= 720 ? '8M' : '12M',
+            '-c:v', 'libx264', '-profile:v', 'baseline', '-level:v', '4.0', '-pix_fmt', 'yuv420p', '-color_range', 'tv',
+            '-preset', 'medium', '-crf', '23', '-maxrate', '6M', '-bufsize', '12M',
             '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '48000',
             '-movflags', '+faststart', '-f', 'mp4', $output,
         ]);

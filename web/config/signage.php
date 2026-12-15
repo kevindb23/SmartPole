@@ -66,9 +66,6 @@ return [
     // FFmpeg encodes uploaded videos into the safe player profile. Set the full path when ffmpeg is not on the PATH
     // (ffprobe is looked for beside it). Windows example: C:\ffmpeg\bin\ffmpeg.exe
     'ffmpeg' => env('SIGNAGE_FFMPEG', 'ffmpeg'),
-    // Largest short side of a player copy, in pixels. The default 1080 keeps the original resolution of
-    // videos up to 1080p. Set a lower value (for example 720) only for weak boxes: larger videos are then scaled down.
-    'video_max_height' => (int) env('SIGNAGE_MAX_HEIGHT', 1080),
     'ffprobe' => env('SIGNAGE_FFPROBE'),
 
     // Optional path to a CA bundle (cacert.pem) for hosts where PHP has none configured.

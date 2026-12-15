@@ -10,7 +10,7 @@ use Illuminate\Console\Command;
 
 class EncodePending extends Command
 {
-    protected $signature = 'signage:encode-pending {--all : Encode every video again from its original, for example after changing SIGNAGE_MAX_HEIGHT}';
+    protected $signature = 'signage:encode-pending';
 
     protected $description = 'Queue the player copy of every video that is still waiting for encoding (for example videos uploaded before encoding existed)';
 
@@ -30,7 +30,7 @@ class EncodePending extends Command
             ->each(function (MediaFile $file) use ($encoder, $storage, &$again) {
                 $path = $storage->disk()->path($file->playback_path);
                 $probe = is_file($path) ? $encoder->probe($path) : null;
-                if (! $this->option('all') && $probe && $encoder->matchesProfile($probe, $path)) {
+                if ($probe && $encoder->matchesProfile($probe, $path)) {
                     return;
                 }
                 $file->forceFill(['playback_status' => MediaFile::PENDING, 'playback_error' => null])->save();

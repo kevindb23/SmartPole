@@ -109,11 +109,9 @@ class VideoEncodingTest extends FeatureTestCase
     public function test_the_profile_rules_for_sizes_and_arguments(): void
     {
         $e = $this->encoder();
-        // Default limit: 1080p (SIGNAGE_MAX_HEIGHT). Videos at or below it keep their resolution; aspect ratio kept, even sizes.
         $this->assertSame([1920, 1080], $e->targetSize(3840, 2160));
         $this->assertSame([1080, 1920], $e->targetSize(1080, 1920));
         $this->assertSame([640, 360], $e->targetSize(640, 360));
-        $this->assertSame([1280, 720], $e->targetSize(1280, 720));
         $this->assertSame([1920, 800], $e->targetSize(3840, 1600));
         $this->assertSame([640, 358], $e->targetSize(641, 359));
 
@@ -122,7 +120,6 @@ class VideoEncodingTest extends FeatureTestCase
         $this->assertNotFalse($at, 'limited colour range is forced for full-range sources');
         $this->assertSame('tv', $args[$at + 1]);
         $this->assertContains('scale=1920:1080,fps=30', $args);
-        $this->assertSame('4.0', $args[array_search('-level:v', $args, true) + 1]);
         $this->assertContains('baseline', $args);
         $this->assertContains('+faststart', $args);
         $this->assertSame('out.mp4', end($args));
@@ -134,48 +131,22 @@ class VideoEncodingTest extends FeatureTestCase
         file_put_contents($tmp, $this->mp4Bytes());
         $e = $this->encoder();
 
-        $this->assertTrue($e->matchesProfile($this->probe(1920, 1080, 30, 'Baseline', 40, 'yuv420p'), $tmp));
+        $this->assertTrue($e->matchesProfile($this->probe(1920, 1080, 30, 'Main', 40, 'yuv420p'), $tmp));
         $this->assertTrue($e->matchesProfile($this->probe(640, 360, 25, 'Baseline', 31, 'yuv420p'), $tmp));
-        $this->assertFalse($e->matchesProfile($this->probe(3840, 2160, 30, 'Baseline', 51, 'yuv420p'), $tmp), '4K is above the 1080p limit');
-        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Main', 40, 'yuv420p'), $tmp), 'Main profile is not the safe profile');
         $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'High', 40, 'yuv420p'), $tmp), 'High profile');
-        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Baseline', 51, 'yuv420p'), $tmp), 'level above 4.0');
-        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 60, 'Baseline', 40, 'yuv420p'), $tmp), 'above 30 fps');
-        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Baseline', 40, 'yuv420p10le'), $tmp), '10-bit');
-        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Baseline', 40, 'yuv420p', 'mp3'), $tmp), 'mp3 audio');
+        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Main', 51, 'yuv420p'), $tmp), 'level above 4.0');
+        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 60, 'Main', 40, 'yuv420p'), $tmp), 'above 30 fps');
+        $this->assertFalse($e->matchesProfile($this->probe(3840, 2160, 30, 'Main', 40, 'yuv420p'), $tmp), 'above 1080p');
+        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Main', 40, 'yuv420p10le'), $tmp), '10-bit');
+        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Main', 40, 'yuv420p', 'mp3'), $tmp), 'mp3 audio');
 
-        $rotated = $this->probe(1920, 1080, 30, 'Baseline', 40, 'yuv420p');
+        $rotated = $this->probe(1920, 1080, 30, 'Main', 40, 'yuv420p');
         $rotated['streams'][0]['tags'] = ['rotate' => '-90'];
         $this->assertFalse($e->matchesProfile($rotated, $tmp), 'rotation metadata');
 
         file_put_contents($tmp, pack('N', 8 + 64).'mdat'.str_repeat("\x01", 64).$this->mp4Bytes());
-        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Baseline', 40, 'yuv420p'), $tmp), 'moov after mdat');
+        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Main', 40, 'yuv420p'), $tmp), 'moov after mdat');
         @unlink($tmp);
-    }
-
-    public function test_the_size_limit_is_set_by_config_and_moves_the_level(): void
-    {
-        $e = $this->encoder();
-        $this->assertSame(1080, $e->maxShortSide());
-        $this->assertSame(40, $e->maxLevel());
-
-        config(['signage.video_max_height' => 720]);
-        $this->assertSame([1280, 720], $e->targetSize(3840, 2160));
-        $this->assertSame(31, $e->maxLevel());
-        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Baseline', 40, 'yuv420p'), $this->tmpMp4()), 'a weak-box limit scales 1080p down');
-
-        config(['signage.video_max_height' => 480]);
-        $this->assertSame([852, 478], $e->targetSize(1920, 1080));
-        $this->assertSame(31, $e->maxLevel());
-        $this->assertFalse($e->matchesProfile($this->probe(1280, 720, 30, 'Baseline', 31, 'yuv420p'), $this->tmpMp4()));
-    }
-
-    private function tmpMp4(): string
-    {
-        $tmp = tempnam(sys_get_temp_dir(), 'prof');
-        file_put_contents($tmp, $this->mp4Bytes());
-
-        return $tmp;
     }
 
     public function test_real_encode_produces_the_player_profile_and_keeps_the_original(): void

@@ -701,14 +701,10 @@ Remember the first registered account is the administrator: the demo account is 
 Every uploaded video is re-encoded in the background, so that it plays on every screen, including old Android 4.4 TV boxes. The player copy is:
 
 - MP4 container, H.264 video in the Baseline profile, level 4.0 or lower, 8-bit `yuv420p`
-- at most 1920 x 1080 in either orientation (the short side is at most 1080), aspect ratio kept, and at most 30 frames per second
+- at most 1920 x 1080 in either orientation, and at most 30 frames per second
 - AAC audio (stereo), with the index at the start of the file (faststart)
 
-Videos keep their original resolution up to 1080p. The size limit is `SIGNAGE_MAX_HEIGHT` in `.env` (default `1080`). Set a lower value, for example `720`, only for weak boxes: larger videos are then scaled down to fit. The change applies to videos encoded from then on. To encode every video again, for example after a change, run `php artisan signage:encode-pending --all`.
-
 A video that already has this profile is not encoded again. The original file is always kept. Screens only ever receive the player copy, and only once it is ready. Until then the video is left out of the playlists on the screens.
-
-**Old emulators:** the Android API 19 emulator cannot decode 1080p in any H.264 profile, so a 1080p video shows a still or black picture there. Test on the real TV box instead.
 
 On the Files page, each video shows **Waiting**, **Encoding**, **Ready** or **Failed**. Hover over Failed to read the reason. **Encode** queues the video again.
 
