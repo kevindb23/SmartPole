@@ -271,16 +271,32 @@ class FileController extends Controller
             ->limit(10)
             ->get();
 
-        $items = $active->concat($recent)->map(fn (MediaFile $f) => [
-            'id' => $f->id,
-            'name' => $f->name,
-            'folder' => $f->folder?->name ?? 'All files',
-            'status' => $f->playback_status,
-            'error' => $f->playback_status === MediaFile::FAILED ? ($f->playback_error ?: 'Encoding failed. The original is kept.') : null,
-            'updated_at' => $f->updated_at?->toIso8601String(),
-        ])->values();
+        // An encode that has not moved for longer than the encode lock (2 hours) belongs to a worker that stopped.
+        $staleBefore = now()->subSeconds(EncodingWorker::STUCK_SECONDS);
+        $canManage = $request->user()->hasPermission('files.manage');
 
-        $processing = $active->where('playback_status', MediaFile::PROCESSING)->count();
+        $items = $active->concat($recent)->map(function (MediaFile $f) use ($staleBefore, $canManage) {
+            $stuck = $f->playback_status === MediaFile::PROCESSING && $f->updated_at && $f->updated_at->lt($staleBefore);
+
+            return [
+                'id' => $f->id,
+                'name' => $f->name,
+                'folder' => $f->folder?->name ?? 'All files',
+                'status' => $stuck ? 'stuck' : $f->playback_status,
+                'error' => match (true) {
+                    $f->playback_status === MediaFile::FAILED => $f->playback_error ?: 'Encoding failed. The original is kept.',
+                    $stuck => 'Encoding stopped part way, probably because the queue worker stopped. Retry to encode it again.',
+                    default => null,
+                },
+                // Retry is offered for failed and stuck videos, to people who may manage files.
+                'encode_url' => ($canManage && ($stuck || $f->playback_status === MediaFile::FAILED))
+                    ? route('files.encode', $f) : null,
+                'updated_at' => $f->updated_at?->toIso8601String(),
+            ];
+        })->values();
+
+        $processing = $active->where('playback_status', MediaFile::PROCESSING)
+            ->filter(fn (MediaFile $f) => ! $f->updated_at || $f->updated_at->gte($staleBefore))->count();
         $pending = $active->where('playback_status', MediaFile::PENDING)->count();
         $lastSeen = EncodingWorker::lastSeen();
 

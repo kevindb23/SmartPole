@@ -175,7 +175,7 @@ td.actions-col { text-align: right; white-space: nowrap; }
 .queue-list thead th { font-size: 16px; color: var(--muted); }
 .queue-list .queue-status.processing { color: var(--accent); font-weight: 600; }
 .queue-list .queue-status.pending { color: var(--warning); font-weight: 600; }
-.queue-list .queue-status.failed { color: var(--danger); font-weight: 600; }
+.queue-list .queue-status.failed, .queue-list .queue-status.stuck { color: var(--danger); font-weight: 600; }
 .queue-list .queue-status.ready { color: var(--success); font-weight: 600; }
 .queue-list .queue-error { color: var(--danger); font-size: 16px; }
 

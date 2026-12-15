@@ -116,6 +116,49 @@ class EncodingQueueTest extends FeatureTestCase
         $this->assertSame('FFmpeg was not found. Install FFmpeg.', $data['encoder_error']);
     }
 
+    public function test_a_stuck_encode_is_marked_and_can_be_retried_by_a_manager(): void
+    {
+        $o = $this->owner();
+        $stuck = $this->video($o, 'stuck.mp4', MediaFile::PROCESSING);
+        MediaFile::whereKey($stuck->id)->update(['updated_at' => now()->subHours(3)]);
+        $live = $this->video($o, 'live.mp4', MediaFile::PROCESSING);
+        $failed = $this->video($o, 'failed.mp4', MediaFile::FAILED);
+
+        $items = collect($this->actingAs($o)->getJson(route('files.queue'))->assertOk()->json('items'))->keyBy('name');
+        $this->assertSame('stuck', $items['stuck.mp4']['status']);
+        $this->assertStringContainsString('stopped part way', $items['stuck.mp4']['error']);
+        $this->assertSame(route('files.encode', $stuck), $items['stuck.mp4']['encode_url']);
+        $this->assertSame('processing', $items['live.mp4']['status']);
+        $this->assertNull($items['live.mp4']['encode_url']);
+        $this->assertSame(route('files.encode', $failed), $items['failed.mp4']['encode_url']);
+
+        \Illuminate\Support\Facades\Bus::fake();
+        $this->actingAs($o)->post($items['stuck.mp4']['encode_url'])->assertRedirect();
+        $this->assertSame(MediaFile::PENDING, $stuck->fresh()->playback_status);
+        \Illuminate\Support\Facades\Bus::assertDispatched(\App\Jobs\EncodeVideo::class);
+    }
+
+    public function test_a_viewer_without_file_rights_sees_no_retry_button(): void
+    {
+        $o = $this->owner();
+        $this->video($o, 'failed.mp4', MediaFile::FAILED);
+        $viewer = $this->subUser($o, []);
+
+        $items = $this->actingAs($viewer)->getJson(route('files.queue'))->assertOk()->json('items');
+        $this->assertSame('failed', $items[0]['status']);
+        $this->assertNull($items[0]['encode_url']);
+    }
+
+    public function test_a_stuck_encode_does_not_count_as_a_running_worker(): void
+    {
+        $o = $this->owner();
+        $stuck = $this->video($o, 'stuck.mp4', MediaFile::PROCESSING);
+        MediaFile::whereKey($stuck->id)->update(['updated_at' => now()->subHours(3)]);
+        \Illuminate\Support\Facades\Cache::forget(\App\Support\EncodingWorker::HEARTBEAT_KEY);
+
+        $this->assertFalse($this->actingAs($o)->getJson(route('files.queue'))->json('worker.running'));
+    }
+
     public function test_queue_needs_a_signed_in_user(): void
     {
         $this->getJson(route('files.queue'))->assertUnauthorized();

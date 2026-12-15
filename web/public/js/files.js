@@ -192,7 +192,17 @@
   var rows = document.getElementById('queue-rows');
   var timer = null;
   var busy = false;
-  var LABELS = { processing: 'Encoding', pending: 'Waiting', failed: 'Failed', ready: 'Ready' };
+  var csrf = (document.querySelector('meta[name=csrf-token]') || {}).content || '';
+  var LABELS = { processing: 'Encoding', pending: 'Waiting', failed: 'Failed', stuck: 'Stuck', ready: 'Ready' };
+
+  // Send a retry for one video, then redraw the list.
+  function retry(encodeUrl, btn) {
+    btn.disabled = true;
+    fetch(encodeUrl, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-TOKEN': csrf, Accept: 'text/html' } })
+      .then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } })
+      .catch(function () { summary.textContent = 'Could not queue the retry. Try again.'; })
+      .then(load);
+  }
 
   function text(tag, value, cls) {
     var el = document.createElement(tag);
@@ -227,6 +237,14 @@
       tr.appendChild(text('td', it.folder, 'muted'));
       tr.appendChild(text('td', LABELS[it.status] || it.status, 'queue-status ' + it.status));
       tr.appendChild(text('td', it.error || (it.status === 'ready' ? 'Ready for players' : ''), it.error ? 'queue-error' : 'muted'));
+      var act = document.createElement('td');
+      if (it.encode_url) {
+        var b = text('button', 'Retry', 'btn secondary small');
+        b.type = 'button';
+        b.addEventListener('click', function () { retry(it.encode_url, b); });
+        act.appendChild(b);
+      }
+      tr.appendChild(act);
       rows.appendChild(tr);
     });
     var has = data.items.length > 0;

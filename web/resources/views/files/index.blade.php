@@ -116,7 +116,7 @@
     <p class="queue-note">Videos are encoded for players in the background. Items stay Waiting if the queue worker is not running (see the README).</p>
     <div id="queue-empty" class="empty hidden">Nothing is waiting for encoding.</div>
     <div class="table-wrap hidden" id="queue-wrap"><table class="queue-list">
-      <thead><tr><th>Name</th><th>Folder</th><th>Status</th><th>Detail</th></tr></thead>
+      <thead><tr><th>Name</th><th>Folder</th><th>Status</th><th>Detail</th><th></th></tr></thead>
       <tbody id="queue-rows"></tbody></table></div>
   </div>
   <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Close</button></div>

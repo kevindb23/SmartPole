@@ -13,6 +13,9 @@ class EncodingWorker
     /** A worker that has not checked in for this long is treated as stopped. */
     public const STALE_SECONDS = 90;
 
+    /** An encode that has not changed for this long is treated as stuck (the same as the encode lock). */
+    public const STUCK_SECONDS = 7300;
+
     /** Unix time of the last heartbeat, or null when no worker has ever reported. */
     public static function lastSeen(): ?int
     {
