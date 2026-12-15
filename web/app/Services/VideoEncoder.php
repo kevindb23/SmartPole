@@ -9,9 +9,10 @@ use Illuminate\Support\Str;
 
 /**
  * Turns an uploaded video into the player profile every screen can decode, including old Android 4.4 boxes:
- * MP4 with H.264 Baseline or Main at level 4.0 or lower, 8-bit yuv420p, at most 1920 x 1080 (either orientation)
- * and 30 frames per second, AAC audio, and the moov atom first (faststart). A file that already has this profile
- * is not encoded again; its player copy is the original file.
+ * MP4 with H.264 Baseline or Main at level 4.0 or lower, 8-bit yuv420p, with the short side at most the video's
+ * chosen resolution (1080 by default, so at most 1920 x 1080 in either orientation), 30 frames per second, AAC audio,
+ * and the moov atom first (faststart). A file that already has this profile is not encoded again; its player copy
+ * is the original file.
  */
 class VideoEncoder
 {
@@ -121,26 +122,34 @@ class VideoEncoder
         return null;
     }
 
+    /** The longest side allowed for a given short-side cap (1080 gives 1920, 720 gives 1280). */
+    public function longSideFor(int $maxShort): int
+    {
+        // Rounded up to an even number, so the short side (not the long side) decides at 480p and below.
+        return 2 * (int) ceil($maxShort * 16 / 9 / 2);
+    }
+
     /** The output size: scaled down (never up) to fit the caps in either orientation, both sides even. */
-    public function targetSize(int $w, int $h): array
+    public function targetSize(int $w, int $h, int $maxShort = self::MAX_SHORT_SIDE): array
     {
         if ($w <= 0 || $h <= 0) {
             return [$w, $h];
         }
         $long = max($w, $h);
         $short = min($w, $h);
-        $factor = min(1.0, self::MAX_LONG_SIDE / $long, self::MAX_SHORT_SIDE / $short);
+        $factor = min(1.0, $this->longSideFor($maxShort) / $long, $maxShort / $short);
 
         return [$this->even($w * $factor), $this->even($h * $factor)];
     }
 
     private function even(float $v): int
     {
-        return max(2, 2 * (int) floor($v / 2));
+        // round first: 1080 * (480 / 1080) is 479.99999..., which must not drop to 478.
+        return max(2, 2 * (int) floor(round($v, 6) / 2));
     }
 
     /** True when the probed file (and the file itself, for faststart) is already in the player profile. */
-    public function matchesProfile(array $probe, string $path): bool
+    public function matchesProfile(array $probe, string $path, int $maxShort = self::MAX_SHORT_SIDE): bool
     {
         if (! str_contains((string) ($probe['format']['format_name'] ?? ''), 'mp4')) {
             return false;
@@ -156,7 +165,7 @@ class VideoEncoder
             return false;
         }
         [$w, $h] = $this->displaySize($v);
-        if ($w <= 0 || $h <= 0 || $w % 2 || $h % 2 || max($w, $h) > self::MAX_LONG_SIDE || min($w, $h) > self::MAX_SHORT_SIDE) {
+        if ($w <= 0 || $h <= 0 || $w % 2 || $h % 2 || max($w, $h) > $this->longSideFor($maxShort) || min($w, $h) > $maxShort) {
             return false;
         }
         $fps = $this->frameRate($v);
@@ -216,11 +225,11 @@ class VideoEncoder
     }
 
     /** The ffmpeg arguments that produce the player profile from a source with this probe. */
-    public function arguments(string $input, string $output, array $probe): array
+    public function arguments(string $input, string $output, array $probe, int $maxShort = self::MAX_SHORT_SIDE): array
     {
         $v = $this->videoStream($probe) ?? [];
         [$w, $h] = $this->displaySize($v);
-        [$tw, $th] = $this->targetSize($w, $h);
+        [$tw, $th] = $this->targetSize($w, $h, $maxShort);
         $fps = $this->frameRate($v);
 
         $filters = [];
@@ -264,8 +273,9 @@ class VideoEncoder
         if (! $probe || ! $this->videoStream($probe)) {
             throw new EncodeFailed('The file could not be read as a video.');
         }
-        if ($file->extension === 'mp4' && $this->matchesProfile($probe, $source)) {
-            $this->markReady($file, $file->path);
+        $cap = $file->maxShortSide();
+        if ($file->extension === 'mp4' && $this->matchesProfile($probe, $source, $cap)) {
+            $this->markReady($file, $file->path, $this->displayHeight($probe));
 
             return;
         }
@@ -276,14 +286,14 @@ class VideoEncoder
         $tmp = $disk->path($tmpRel);
         $play = $disk->path($playRel);
 
-        $r = Process::timeout(7000)->run(array_merge([$this->ffmpeg()], $this->arguments($source, $tmp, $probe)));
+        $r = Process::timeout(7000)->run(array_merge([$this->ffmpeg()], $this->arguments($source, $tmp, $probe, $cap)));
         if (! $r->successful() || ! is_file($tmp) || filesize($tmp) === 0) {
             @unlink($tmp);
             $last = $this->lastLine($r->errorOutput());
             throw new EncodeFailed('FFmpeg could not encode this file'.($last !== '' ? ': '.$last : '.'));
         }
         $check = $this->probe($tmp);
-        if (! $check || ! $this->matchesProfile($check, $tmp)) {
+        if (! $check || ! $this->matchesProfile($check, $tmp, $cap)) {
             @unlink($tmp);
             throw new EncodeFailed('The encoded file did not pass the player check. The original is kept.');
         }
@@ -291,10 +301,18 @@ class VideoEncoder
             @unlink($tmp);
             throw new EncodeFailed('The encoded file could not be saved. The original is kept.');
         }
-        $this->markReady($file, $playRel);
+        $this->markReady($file, $playRel, $this->displayHeight($check));
     }
 
-    public function markReady(MediaFile $file, string $relativePath): void
+    /** The height of the picture as shown on screen, from a probe. */
+    public function displayHeight(array $probe): ?int
+    {
+        $v = $this->videoStream($probe);
+
+        return $v ? $this->displaySize($v)[1] : null;
+    }
+
+    public function markReady(MediaFile $file, string $relativePath, ?int $height = null): void
     {
         $full = $this->storage->disk()->path($relativePath);
         $this->removeOldCopy($file, $relativePath);
@@ -303,18 +321,32 @@ class VideoEncoder
             'playback_path' => $relativePath,
             'playback_size' => (int) filesize($full),
             'playback_sha256' => hash_file('sha256', $full),
+            'playback_height' => $height,
             'playback_error' => null,
         ])->save();
     }
 
+    /**
+     * A failed encode keeps the player copy the file already has (a re-encode for another resolution must not
+     * take the video off the screens). Without a copy, the file is marked failed as before.
+     */
     public function markFailed(MediaFile $file, string $message): void
     {
+        if ($file->playback_path) {
+            $file->forceFill([
+                'playback_status' => MediaFile::FAILED,
+                'playback_error' => Str::limit($message.' The previous copy is still in use.', 480, '...'),
+            ])->save();
+
+            return;
+        }
         $this->removeOldCopy($file, null);
         $file->forceFill([
             'playback_status' => MediaFile::FAILED,
             'playback_path' => null,
             'playback_size' => null,
             'playback_sha256' => null,
+            'playback_height' => null,
             'playback_error' => Str::limit($message, 480, '...'),
         ])->save();
     }

@@ -706,7 +706,11 @@ Every uploaded video is re-encoded in the background, so that it plays on every 
 
 A video that already has this profile is not encoded again. The original file is always kept. Screens only ever receive the player copy, and only once it is ready. Until then the video is left out of the playlists on the screens.
 
-On the Files page, each video shows **Waiting**, **Encoding**, **Ready** or **Failed**. Hover over Failed to read the reason. **Encode** queues the video again.
+On the Files page, each video shows **Waiting**, **Encoding**, **Ready** or **Failed**. Hover over Failed to read the reason. **Encode** queues the video again. The Player copy column shows the height of the copy that screens get (for example "Copy 720p").
+
+**Resolution.** **Resolution** on a video chooses the size of its player copy: Original (up to 1080p), 720p, 480p or 360p. The video is encoded again from the original, and screens keep the current copy until the new one is ready. Videos that have no choice yet use `SIGNAGE_VIDEO_DEFAULT_HEIGHT` in `.env` (default `1080`, the original up to 1080p).
+
+**After an update, restart the queue worker.** `queue:work` keeps the code it started with. If it runs older code, it ignores new settings such as a resolution, so stop it and start it again after every update.
 
 The player copy takes extra disk space. The storage quota counts the original files only.
 

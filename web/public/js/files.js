@@ -28,6 +28,22 @@
     });
   }
 
+  // Resolution of a video's player copy
+  var resDlg = document.getElementById('dlg-resolution');
+  if (resDlg) {
+    document.querySelectorAll('[data-resolution]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var current = btn.getAttribute('data-current');
+        document.getElementById('resolution-form').action = btn.getAttribute('data-action');
+        document.getElementById('res-name').textContent = btn.getAttribute('data-name');
+        document.querySelectorAll('#resolution-form input[name=resolution]').forEach(function (r) {
+          r.checked = r.value === current;
+        });
+        resDlg.showModal();
+      });
+    });
+  }
+
   // Upload
   var dlg = document.getElementById('dlg-upload');
   if (!dlg) { return; }

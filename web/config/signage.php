@@ -68,6 +68,10 @@ return [
     'ffmpeg' => env('SIGNAGE_FFMPEG', 'ffmpeg'),
     'ffprobe' => env('SIGNAGE_FFPROBE'),
 
+    // Resolution for the player copy of a video that has no chosen resolution (1080 = original, up to 1080p).
+    // Allowed: 1080, 720, 480, 360. A video's own choice on the Files page overrides this.
+    'video_default_height' => (int) env('SIGNAGE_VIDEO_DEFAULT_HEIGHT', 1080),
+
     // Optional path to a CA bundle (cacert.pem) for hosts where PHP has none configured.
     'ca_bundle' => env('SIGNAGE_CA_BUNDLE'),
 

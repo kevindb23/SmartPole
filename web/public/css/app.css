@@ -167,6 +167,13 @@ td.actions-col { text-align: right; white-space: nowrap; }
 .quota { min-width: 220px; }
 .quota .bar { margin-top: 4px; }
 .page-head-side { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+/* Resolution dialog: plain text and radio buttons at 16px or larger, no boxes. */
+.res-name { font-size: 16px; font-weight: 600; margin: 0 0 var(--s2); }
+.res-choices { border: 0; padding: 0; margin: 0 0 var(--s2); min-width: 0; }
+.res-choices legend { font-size: 16px; color: var(--muted); padding: 0; margin-bottom: var(--s1); }
+.res-choice { display: block; font-size: 16px; padding: 6px 0; cursor: pointer; }
+.res-choice input { margin-right: 8px; }
+.res-note { font-size: 16px; color: var(--muted); margin: 0; }
 /* Encoding queue dialog: plain text at 16px or larger, no boxes. */
 .queue-summary { font-size: 16px; margin: 0 0 var(--s1); }
 .queue-note { font-size: 16px; color: var(--muted); margin: 0 0 var(--s2); }
