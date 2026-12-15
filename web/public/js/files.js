@@ -178,3 +178,68 @@
   }
   setTimeout(tick, 15000);
 })();
+
+// Encoding queue dialog: while it is open, fetch the queue every 3 seconds and redraw it.
+(function () {
+  'use strict';
+  var qdlg = document.getElementById('dlg-queue');
+  if (!qdlg) { return; }
+  var url = qdlg.getAttribute('data-queue-url');
+  var summary = document.getElementById('queue-summary');
+  var empty = document.getElementById('queue-empty');
+  var wrap = document.getElementById('queue-wrap');
+  var rows = document.getElementById('queue-rows');
+  var timer = null;
+  var busy = false;
+  var LABELS = { processing: 'Encoding', pending: 'Waiting', failed: 'Failed', ready: 'Ready' };
+
+  function text(tag, value, cls) {
+    var el = document.createElement(tag);
+    el.textContent = value;
+    if (cls) { el.className = cls; }
+    return el;
+  }
+
+  function countText(counts) {
+    var parts = [];
+    if (counts.processing) { parts.push(counts.processing + ' encoding'); }
+    if (counts.pending) { parts.push(counts.pending + ' waiting'); }
+    if (counts.failed) { parts.push(counts.failed + ' failed'); }
+    return parts.length ? parts.join(', ') : 'No videos are waiting or encoding.';
+  }
+
+  function render(data) {
+    summary.textContent = countText(data.counts) + '. Updated ' + new Date(data.checked_at).toLocaleTimeString() + '.';
+    rows.textContent = '';
+    data.items.forEach(function (it) {
+      var tr = document.createElement('tr');
+      tr.appendChild(text('td', it.name));
+      tr.appendChild(text('td', it.folder, 'muted'));
+      tr.appendChild(text('td', LABELS[it.status] || it.status, 'queue-status ' + it.status));
+      tr.appendChild(text('td', it.error || (it.status === 'ready' ? 'Ready for players' : ''), it.error ? 'queue-error' : 'muted'));
+      rows.appendChild(tr);
+    });
+    var has = data.items.length > 0;
+    wrap.classList.toggle('hidden', !has);
+    empty.classList.toggle('hidden', has);
+  }
+
+  function load() {
+    if (busy) { return; }
+    busy = true;
+    fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })
+      .then(render)
+      .catch(function () { summary.textContent = 'Could not load the queue. Trying again...'; })
+      .then(function () { busy = false; });
+  }
+
+  document.querySelectorAll('[data-open="dlg-queue"]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      load();
+      clearInterval(timer);
+      timer = setInterval(load, 3000);
+    });
+  });
+  qdlg.addEventListener('close', function () { clearInterval(timer); timer = null; });
+})();

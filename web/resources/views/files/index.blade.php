@@ -18,9 +18,12 @@
   <div>
     <h1>Files</h1>
   </div>
-  <div class="quota">
-    <div class="num">{{ $fs($used) }} of {{ $fs($quota) }} used</div>
-    <div class="bar {{ $pct >= 90 ? 'bad' : ($pct >= 75 ? 'warn' : '') }}" role="progressbar" aria-valuenow="{{ $pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Storage quota"><span style="width:{{ $pct }}%"></span></div>
+  <div class="page-head-side">
+    <button type="button" class="btn secondary" data-open="dlg-queue" aria-haspopup="dialog"><x-icon name="list"/>Encoding queue</button>
+    <div class="quota">
+      <div class="num">{{ $fs($used) }} of {{ $fs($quota) }} used</div>
+      <div class="bar {{ $pct >= 90 ? 'bad' : ($pct >= 75 ? 'warn' : '') }}" role="progressbar" aria-valuenow="{{ $pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Storage quota"><span style="width:{{ $pct }}%"></span></div>
+    </div>
   </div>
 </div>
 
@@ -104,6 +107,19 @@
     </tbody></table></div>
   @endif
 </section>
+
+<dialog id="dlg-queue" class="wide" data-queue-url="{{ route('files.queue') }}">
+  <div class="dlg-head"><h2>Encoding queue</h2></div>
+  <div class="dlg-body">
+    <p id="queue-summary" class="queue-summary" role="status" aria-live="polite">Loading the queue...</p>
+    <p class="queue-note">Videos are encoded for players in the background. Items stay Waiting if the queue worker is not running (see the README).</p>
+    <div id="queue-empty" class="empty hidden">Nothing is waiting for encoding.</div>
+    <div class="table-wrap hidden" id="queue-wrap"><table class="queue-list">
+      <thead><tr><th>Name</th><th>Folder</th><th>Status</th><th>Detail</th></tr></thead>
+      <tbody id="queue-rows"></tbody></table></div>
+  </div>
+  <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Close</button></div>
+</dialog>
 
 @if($manage)
 <dialog id="dlg-folder">

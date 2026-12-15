@@ -245,6 +245,49 @@ class FileController extends Controller
         return back()->with('status', 'Encoding queued for '.$file->name.'.');
     }
 
+    /**
+     * The encoding queue for the Files page dialog: videos waiting, encoding or failed, plus the
+     * ones that became ready in the last hour. Read-only, so every signed-in user may see it.
+     */
+    public function queue(Request $request)
+    {
+        $videos = MediaFile::where('account_id', $request->user()->accountId())
+            ->where('kind', 'video')
+            ->with('folder:id,name');
+
+        $active = (clone $videos)
+            ->whereIn('playback_status', [MediaFile::PROCESSING, MediaFile::PENDING, MediaFile::FAILED])
+            ->orderByRaw("CASE playback_status WHEN 'processing' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END")
+            ->orderBy('id')
+            ->get();
+
+        $recent = (clone $videos)
+            ->where('playback_status', MediaFile::READY)
+            ->where('updated_at', '>=', now()->subHour())
+            ->orderByDesc('updated_at')
+            ->limit(10)
+            ->get();
+
+        $items = $active->concat($recent)->map(fn (MediaFile $f) => [
+            'id' => $f->id,
+            'name' => $f->name,
+            'folder' => $f->folder?->name ?? 'All files',
+            'status' => $f->playback_status,
+            'error' => $f->playback_status === MediaFile::FAILED ? ($f->playback_error ?: 'Encoding failed. The original is kept.') : null,
+            'updated_at' => $f->updated_at?->toIso8601String(),
+        ])->values();
+
+        return response()->json([
+            'items' => $items,
+            'counts' => [
+                'processing' => $active->where('playback_status', MediaFile::PROCESSING)->count(),
+                'pending' => $active->where('playback_status', MediaFile::PENDING)->count(),
+                'failed' => $active->where('playback_status', MediaFile::FAILED)->count(),
+            ],
+            'checked_at' => now()->toIso8601String(),
+        ]);
+    }
+
     public function download(Request $request, int $file)
     {
         $file = MediaFile::where('account_id', $request->user()->accountId())->findOrFail($file);
