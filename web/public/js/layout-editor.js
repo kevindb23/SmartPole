@@ -598,6 +598,26 @@
   }
   function zonePx(z) { return { w: z.w / 100 * st.W, h: z.h / 100 * st.H }; }
   function rectsFor(z) { var info = contentInfo(z), zp = zonePx(z); return { info: info, zp: zp, r: M.alignRects(info.w, info.h, zp.w, zp.h, ensureAlign(z)) }; }
+  /**
+   * A turned video is shown on a canvas that the video's frames are drawn onto, so the browser turns an ordinary
+   * canvas and never a video element (some browsers keep a video's own layer unturned or drop it when it is turned).
+   * The video stays in place, invisible, so it keeps decoding.
+   */
+  function mirrorTurnedVideo(holder, info, deg, cw, ch) {
+    if (!deg || !info.item || info.item.kind !== 'video') { return; }
+    var v = holder.querySelector('video'); if (!v) { return; }
+    var cv = document.createElement('canvas'), dpr = window.devicePixelRatio || 1;
+    cv.style.cssText = 'position:absolute;left:0;top:0;width:' + cw + 'px;height:' + ch + 'px;';
+    cv.width = Math.max(1, Math.round(cw * dpr)); cv.height = Math.max(1, Math.round(ch * dpr));
+    v.style.cssText = 'position:absolute;left:0;top:0;width:' + cw + 'px;height:' + ch + 'px;opacity:0;pointer-events:none;';
+    holder.appendChild(cv);
+    var ctx = cv.getContext('2d');
+    function paint() { if (v.videoWidth && v.readyState >= 2) { ctx.drawImage(v, 0, 0, cv.width, cv.height); } }
+    ['loadeddata', 'seeked', 'timeupdate'].forEach(function (ev) { v.addEventListener(ev, paint); });
+    function loop() { paint(); if (!v.paused && !v.ended && cv.isConnected) { requestAnimationFrame(loop); } }
+    v.addEventListener('play', loop);
+    paint();
+  }
   /** The cropped content inside a canvas box. */
   function appendCrop(box, z) {
     var o = rectsFor(z), k = (z.w / 100 * st.cw) / o.zp.w, deg = rotOf(z);
@@ -612,9 +632,11 @@
       frame.style.left = (cwPx - o.zp.h * k) / 2 + 'px'; frame.style.top = (chPx - o.zp.w * k) / 2 + 'px';
       frame.style.transform = 'rotate(' + deg + 'deg)';
       c.style.left = rs.draw.x * k + 'px'; c.style.top = rs.draw.y * k + 'px'; c.style.width = rs.draw.w * k + 'px'; c.style.height = rs.draw.h * k + 'px';
+      mirrorTurnedVideo(c, o.info, deg, rs.draw.w * k, rs.draw.h * k);
       frame.appendChild(c); wrap.appendChild(frame);
     } else {
       c.style.left = o.r.draw.x * k + 'px'; c.style.top = o.r.draw.y * k + 'px'; c.style.width = o.r.draw.w * k + 'px'; c.style.height = o.r.draw.h * k + 'px';
+      mirrorTurnedVideo(c, o.info, deg, o.r.draw.w * k, o.r.draw.h * k);
       if (deg === 180) { c.style.transform = 'rotate(180deg)'; }
       wrap.appendChild(c);
     }
@@ -629,6 +651,30 @@
     var ins = $('le-az-on'); if (ins) { ins.checked = on; ins.disabled = readonly || !custom || !z; }
   }
   var azVideo = $('le-az-video'), azImg = $('le-az-img'), azSample = $('le-az-sample'), azContent = $('le-az-content'), azWin = $('le-az-win'), azGuides = $('le-az-guides'), azStage = $('le-az-stage');
+  // A turned preview video is painted onto a canvas inside the turned stage (the video itself stays invisible).
+  var azCv = null;
+  function azPaintNow() {
+    if (!azCv || azCv.style.display === 'none') { return; }
+    if (azVideo.videoWidth && azVideo.readyState >= 2) { azCv.getContext('2d').drawImage(azVideo, 0, 0, azCv.width, azCv.height); }
+  }
+  function azLoop() { azPaintNow(); if (!azVideo.paused && !azVideo.ended && azCv && azCv.style.display !== 'none') { requestAnimationFrame(azLoop); } }
+  function azMirror(on, cw, ch) {
+    if (on && !azCv) {
+      azCv = document.createElement('canvas'); azCv.style.position = 'absolute'; azCv.style.left = '0'; azCv.style.top = '0';
+      azContent.appendChild(azCv);
+      ['loadeddata', 'seeked', 'timeupdate'].forEach(function (ev) { azVideo.addEventListener(ev, azPaintNow); });
+      azVideo.addEventListener('play', azLoop);
+    }
+    if (!azCv) { return; }
+    azCv.style.display = on ? '' : 'none';
+    azVideo.style.opacity = on ? '0' : '';
+    if (on) {
+      var dpr = window.devicePixelRatio || 1;
+      azCv.style.width = cw + 'px'; azCv.style.height = ch + 'px';
+      azCv.width = Math.max(1, Math.round(cw * dpr)); azCv.height = Math.max(1, Math.round(ch * dpr));
+      azPaintNow();
+    }
+  }
   function mmss(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
   function updateTime() {
     var d = azVideo.duration; if (!isFinite(d)) { d = 0; }
@@ -691,15 +737,16 @@
     // A turned box: the stage is laid out in the swapped frame and turned about its centre inside a box of the
     // turned footprint, so the preview takes the same room as the box and the crop window matches the player.
     var turn = $('le-az-turn');
-    stage._deg = sw ? deg : 0;
+    stage._deg = deg;
     if (sw) {
       turn.style.width = chei + 'px'; turn.style.height = cwid + 'px';
       stage.style.position = 'absolute'; stage.style.left = ((chei - cwid) / 2) + 'px'; stage.style.top = ((cwid - chei) / 2) + 'px';
       stage.style.maxWidth = 'none'; stage.style.transform = 'rotate(' + deg + 'deg)';
     } else {
       turn.style.width = ''; turn.style.height = '';
-      stage.style.position = ''; stage.style.left = ''; stage.style.top = ''; stage.style.maxWidth = ''; stage.style.transform = '';
+      stage.style.position = ''; stage.style.left = ''; stage.style.top = ''; stage.style.maxWidth = ''; stage.style.transform = deg === 180 ? 'rotate(180deg)' : '';
     }
+    azMirror(!!deg && !!o.info.item && o.info.item.kind === 'video', a.draw.w * k, a.draw.h * k);
     azContent.style.left = ox + 'px'; azContent.style.top = oy + 'px'; azContent.style.width = a.draw.w * k + 'px'; azContent.style.height = a.draw.h * k + 'px';
     var wl = ox - a.draw.x * k, wt = oy - a.draw.y * k, ww = zw * k, wh = zh * k;
     azWin.style.left = wl + 'px'; azWin.style.top = wt + 'px'; azWin.style.width = ww + 'px'; azWin.style.height = wh + 'px';
