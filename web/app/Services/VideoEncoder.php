@@ -17,7 +17,7 @@ class VideoEncoder
 {
     public const MAX_FPS = 30;
     // Baseline only: the one H.264 profile the old Android decoders (API 19 emulator, MXQ-class boxes) play.
-    public const PROFILES = ['Baseline', 'Constrained Baseline'];
+    public const PROFILES = ['Baseline', 'Constrained Baseline', 'Main'];
 
     /**
      * The largest short side a player copy may have (the height of a landscape video). SIGNAGE_MAX_HEIGHT, default 1080:

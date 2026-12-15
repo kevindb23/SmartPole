@@ -137,7 +137,7 @@ class VideoEncodingTest extends FeatureTestCase
         $this->assertTrue($e->matchesProfile($this->probe(1920, 1080, 30, 'Baseline', 40, 'yuv420p'), $tmp));
         $this->assertTrue($e->matchesProfile($this->probe(640, 360, 25, 'Baseline', 31, 'yuv420p'), $tmp));
         $this->assertFalse($e->matchesProfile($this->probe(3840, 2160, 30, 'Baseline', 51, 'yuv420p'), $tmp), '4K is above the 1080p limit');
-        $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Main', 40, 'yuv420p'), $tmp), 'Main profile is not the safe profile');
+        $this->assertTrue($e->matchesProfile($this->probe(1920, 1080, 30, 'Main', 40, 'yuv420p'), $tmp), 'Main is accepted as it is, as in v1.6.0');
         $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'High', 40, 'yuv420p'), $tmp), 'High profile');
         $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 30, 'Baseline', 51, 'yuv420p'), $tmp), 'level above 4.0');
         $this->assertFalse($e->matchesProfile($this->probe(1920, 1080, 60, 'Baseline', 40, 'yuv420p'), $tmp), 'above 30 fps');
