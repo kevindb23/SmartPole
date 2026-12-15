@@ -765,9 +765,9 @@
     updateTime();
   }
   function setAlign(z, patch, final) {
-    var cur = ensureAlign(z), info = contentInfo(z), zp = zonePx(z);
+    var cur = ensureAlign(z), f = alignFrame(z);
     var next = Object.assign({}, cur, patch);
-    var r = M.alignRects(info.w, info.h, zp.w, zp.h, next);
+    var r = M.alignRects(f.info.w, f.info.h, f.zp.w, f.zp.h, next);
     z.align = { enabled: true, zoom: M.round(r.zoom, 3), cx: M.round(r.cx, 3), cy: M.round(r.cy, 3) };
     if (final) { commit(); render(); } else { renderAlign(); updateCrops(); }
   }
