@@ -265,15 +265,23 @@ class FileController extends Controller
         if ($file->playback_status === MediaFile::PROCESSING) {
             return back()->with('error', $file->name.' is being encoded now. Try again when it is ready.');
         }
-        // Only "already set" when the copy on disk really has that height, not just when the choice was saved.
-        if ($file->playback_status === MediaFile::READY && (int) $file->player_max_height === $height && (int) $file->playback_height === $height) {
-            return back()->with('status', $file->name.' is already set to '.MediaFile::RESOLUTIONS[$height].'.');
+        $legacy = $request->boolean('legacy');
+        $label = MediaFile::RESOLUTIONS[$height].($legacy ? ' (old boxes)' : '');
+        // Only "already set" when the copy on disk really has that height and mode, not just when the choice was saved.
+        if ($file->playback_status === MediaFile::READY && (int) $file->player_max_height === $height
+            && (int) $file->playback_height === $height && (bool) $file->playback_legacy_level === $legacy) {
+            return back()->with('status', $file->name.' is already set to '.$label.'.');
         }
 
-        $file->forceFill(['player_max_height' => $height, 'playback_status' => MediaFile::PENDING, 'playback_error' => null])->save();
+        $file->forceFill([
+            'player_max_height' => $height,
+            'player_legacy_level' => $legacy,
+            'playback_status' => MediaFile::PENDING,
+            'playback_error' => null,
+        ])->save();
         EncodeVideo::dispatch($file->id);
 
-        return back()->with('status', 'Encoding '.$file->name.' at '.MediaFile::RESOLUTIONS[$height].'. Screens keep the current copy until the new one is ready.');
+        return back()->with('status', 'Encoding '.$file->name.' at '.$label.'. Screens keep the current copy until the new one is ready.');
     }
 
     /**

@@ -154,6 +154,43 @@ class VideoResolutionTest extends FeatureTestCase
         $this->assertSame([640, 360], $e->targetSize(640, 360, 720), 'a smaller video is not scaled up');
     }
 
+    public function test_old_boxes_choice_is_queued_and_a_copy_made_without_it_is_not_already_set(): void
+    {
+        Bus::fake();
+        $o = $this->owner();
+        $file = $this->video($o, ['player_max_height' => 720, 'playback_height' => 720]);
+
+        $this->actingAs($o)->post(route('files.resolution', $file), ['resolution' => 720, 'legacy' => 1])->assertRedirect();
+
+        $file->refresh();
+        $this->assertTrue($file->player_legacy_level);
+        $this->assertSame(MediaFile::PENDING, $file->playback_status);
+        Bus::assertDispatched(EncodeVideo::class);
+    }
+
+    public function test_the_old_boxes_flag_is_part_of_what_counts_as_already_set(): void
+    {
+        Bus::fake();
+        $o = $this->owner();
+        $file = $this->video($o, ['player_max_height' => 720, 'playback_height' => 720, 'playback_legacy_level' => false]);
+
+        $this->actingAs($o)->post(route('files.resolution', $file), ['resolution' => 720, 'legacy' => 1])->assertRedirect();
+
+        $this->assertSame(MediaFile::PENDING, $file->fresh()->playback_status, 'a copy without the old-boxes level is not the same choice');
+        Bus::assertDispatched(EncodeVideo::class);
+    }
+
+    public function test_old_boxes_and_360p_declare_level_2_1_and_the_standard_level_is_kept_otherwise(): void
+    {
+        $e = app(VideoEncoder::class);
+        $probe = ['streams' => [['codec_type' => 'video', 'width' => 1280, 'height' => 720, 'avg_frame_rate' => '30/1']]];
+        $level = fn (array $args) => $args[array_search('-level:v', $args, true) + 1];
+
+        $this->assertSame('2.1', $level($e->arguments('in.mp4', 'out.mp4', $probe, 720, true)), 'old boxes');
+        $this->assertSame('3.1', $level($e->arguments('in.mp4', 'out.mp4', $probe, 720, false)), 'standard 720p');
+        $this->assertSame('2.1', $level($e->arguments('in.mp4', 'out.mp4', $probe, 360, false)), '360p');
+    }
+
     public function test_each_copy_declares_the_lowest_h264_level_that_fits_it(): void
     {
         $e = app(VideoEncoder::class);

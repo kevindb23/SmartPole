@@ -17,7 +17,12 @@ class MediaFile extends Model
     protected $fillable = [
         'uuid', 'account_id', 'folder_id', 'name', 'kind', 'mime', 'extension', 'path', 'size', 'sha256', 'duration_sec',
         'playback_status', 'playback_path', 'playback_size', 'playback_sha256', 'playback_error',
-        'player_max_height', 'playback_height',
+        'player_max_height', 'playback_height', 'player_legacy_level', 'playback_legacy_level',
+    ];
+
+    protected $casts = [
+        'player_legacy_level' => 'boolean',
+        'playback_legacy_level' => 'boolean',
     ];
 
     /** Resolutions a video's player copy can be set to: the short-side cap in pixels, and the label on the Files page. */

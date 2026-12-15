@@ -242,7 +242,7 @@ class VideoEncoder
     }
 
     /** The ffmpeg arguments that produce the player profile from a source with this probe. */
-    public function arguments(string $input, string $output, array $probe, int $maxShort = self::MAX_SHORT_SIDE): array
+    public function arguments(string $input, string $output, array $probe, int $maxShort = self::MAX_SHORT_SIDE, bool $legacy = false): array
     {
         $v = $this->videoStream($probe) ?? [];
         [$w, $h] = $this->displaySize($v);
@@ -263,10 +263,13 @@ class VideoEncoder
         }
 
         $outFps = min((float) ($fps ?? self::MAX_FPS), (float) self::MAX_FPS);
+        // Old boxes (and 360p) declare level 2.1 on purpose: that is the highest level the old decoders accept.
+        // It is not the standard level for these sizes, so this copy is only for screens that need it.
+        $level = ($legacy || $maxShort <= 360) ? '2.1' : $this->levelFor($tw, $th, $outFps);
 
         return array_merge($args, [
             // -color_range tv: a full-range (yuvj420p) source otherwise stays yuvj420p, which fails the player check.
-            '-c:v', 'libx264', '-profile:v', 'baseline', '-level:v', $this->levelFor($tw, $th, $outFps), '-pix_fmt', 'yuv420p', '-color_range', 'tv',
+            '-c:v', 'libx264', '-profile:v', 'baseline', '-level:v', $level, '-pix_fmt', 'yuv420p', '-color_range', 'tv',
             '-preset', 'medium', '-crf', '23', '-maxrate', '6M', '-bufsize', '12M',
             '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '48000',
             '-movflags', '+faststart', '-f', 'mp4', $output,
@@ -293,7 +296,10 @@ class VideoEncoder
             throw new EncodeFailed('The file could not be read as a video.');
         }
         $cap = $file->maxShortSide();
-        if ($file->extension === 'mp4' && $this->matchesProfile($probe, $source, $cap)) {
+        $legacy = (bool) $file->player_legacy_level;
+        // Old-box and 360p copies always come from an encode, so the level is the one chosen, not the original's.
+        $forced = $legacy || $cap <= 360;
+        if (! $forced && $file->extension === 'mp4' && $this->matchesProfile($probe, $source, $cap)) {
             $this->markReady($file, $file->path, $this->displayHeight($probe));
 
             return;
@@ -305,7 +311,7 @@ class VideoEncoder
         $tmp = $disk->path($tmpRel);
         $play = $disk->path($playRel);
 
-        $r = Process::timeout(7000)->run(array_merge([$this->ffmpeg()], $this->arguments($source, $tmp, $probe, $cap)));
+        $r = Process::timeout(7000)->run(array_merge([$this->ffmpeg()], $this->arguments($source, $tmp, $probe, $cap, $legacy)));
         if (! $r->successful() || ! is_file($tmp) || filesize($tmp) === 0) {
             @unlink($tmp);
             $last = $this->lastLine($r->errorOutput());
@@ -341,6 +347,7 @@ class VideoEncoder
             'playback_size' => (int) filesize($full),
             'playback_sha256' => hash_file('sha256', $full),
             'playback_height' => $height,
+            'playback_legacy_level' => (bool) $file->player_legacy_level,
             'playback_error' => null,
         ])->save();
     }

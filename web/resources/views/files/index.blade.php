@@ -87,7 +87,7 @@
               @default
                 <x-badge status="pending" label="Waiting" title="Queued for encoding. This needs the queue worker to be running (see the README)."/>
             @endswitch
-            <div class="muted">{{ $file->playback_height ? 'Copy '.$file->playback_height.'p' : 'No copy yet' }}</div>
+            <div class="muted">{{ $file->playback_height ? 'Copy '.$file->playback_height.'p'.($file->playback_legacy_level ? ' (old boxes)' : '') : 'No copy yet' }}</div>
           @else
             <span class="muted">Not needed</span>
           @endif
@@ -101,7 +101,7 @@
           @if($manage && $file->kind === 'video' && in_array($file->playback_status, [\App\Models\MediaFile::PENDING, \App\Models\MediaFile::FAILED], true))
             <form method="POST" action="{{ route('files.encode', $file) }}" style="display:inline;margin:0">@csrf<button type="submit" class="btn secondary small"><x-icon name="refresh"/>Encode</button></form>
           @endif
-          @if($manage && $file->kind === 'video')<button type="button" class="btn secondary small" data-resolution data-action="{{ route('files.resolution', $file) }}" data-name="{{ $file->name }}" data-current="{{ $file->player_max_height ?: config('signage.video_default_height', 1080) }}"><x-icon name="refresh"/>Resolution</button>@endif
+          @if($manage && $file->kind === 'video')<button type="button" class="btn secondary small" data-resolution data-action="{{ route('files.resolution', $file) }}" data-name="{{ $file->name }}" data-current="{{ $file->player_max_height ?: config('signage.video_default_height', 1080) }}" data-legacy="{{ $file->player_legacy_level ? 1 : 0 }}"><x-icon name="refresh"/>Resolution</button>@endif
           @if($manage)<button type="button" class="btn secondary small" data-rename data-kind="file" data-action="{{ route('files.update', $file) }}" data-name="{{ $file->name }}" data-folder="{{ $file->folder_id }}"><x-icon name="pencil"/>Rename or move</button>@endif
         </td>
       </tr>
@@ -167,6 +167,8 @@
           <label class="res-choice"><input type="radio" name="resolution" value="{{ $px }}"> {{ $label }}</label>
         @endforeach
       </fieldset>
+      <label class="res-choice"><input type="checkbox" name="legacy" value="1" id="res-legacy"> Old boxes (compatibility)</label>
+      <p class="res-note">Old boxes uses H.264 level 2.1, the highest level the old Android 4.4 decoders accept. For sizes above 360p this is not the standard level, so it may stutter on weak boxes or be refused. Use it only for screens that show a frozen picture otherwise.</p>
       <p class="res-note">Saving encodes the video again in the background. Screens keep the current copy until the new one is ready.</p>
     </div>
     <div class="dlg-foot"><button type="button" class="btn secondary" data-close><x-icon name="x"/>Cancel</button><button type="submit" class="btn"><x-icon name="save"/>Save</button></div>

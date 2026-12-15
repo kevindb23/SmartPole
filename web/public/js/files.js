@@ -39,6 +39,7 @@
         document.querySelectorAll('#resolution-form input[name=resolution]').forEach(function (r) {
           r.checked = r.value === current;
         });
+        document.getElementById('res-legacy').checked = btn.getAttribute('data-legacy') === '1';
         resDlg.showModal();
       });
     });
