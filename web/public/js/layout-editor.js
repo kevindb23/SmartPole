@@ -726,13 +726,9 @@
     var th = $('le-az-thumb'); th.hidden = !o.info.item; if (o.info.item) { th.src = o.info.item.kind === 'image' ? o.info.item.src : ''; th.hidden = o.info.item.kind !== 'image'; }
     var wrapW = $('le-az-stagewrap').clientWidth || panel.clientWidth || 760;
     var maxW = Math.max(260, wrapW - 24), maxH = 480;
-    var k = Math.min(maxW / a.draw.w, maxH / a.draw.h);
-    k = Math.max(k, 300 / Math.max(zw, zh));            // keep the window readable when zoomed in
-    k = Math.min(k, maxW / zw, maxH / zh);              // and inside the view
-    var cwid = Math.min(a.draw.w * k, maxW), chei = Math.min(a.draw.h * k, maxH);
-    var fitsX = a.draw.w * k <= maxW + 0.5, fitsY = a.draw.h * k <= maxH + 0.5;
-    var ox = fitsX ? 0 : cwid / 2 - (zw / 2 - a.draw.x) * k, oy = fitsY ? 0 : chei / 2 - (zh / 2 - a.draw.y) * k;
-    cwid = Math.round(cwid); chei = Math.round(chei);
+    // The stage is the window itself: only the selected part of the picture shows, the rest is clipped.
+    var k = Math.min(maxW / zw, maxH / zh);
+    var cwid = Math.round(zw * k), chei = Math.round(zh * k);
     stage.style.width = cwid + 'px'; stage.style.height = chei + 'px'; stage._k = k;
     // A turned box: the stage is laid out in the swapped frame and turned about its centre inside a box of the
     // turned footprint, so the preview takes the same room as the box and the crop window matches the player.
@@ -747,16 +743,14 @@
       stage.style.position = ''; stage.style.left = ''; stage.style.top = ''; stage.style.maxWidth = ''; stage.style.transform = deg === 180 ? 'rotate(180deg)' : '';
     }
     azMirror(!!deg && !!o.info.item && o.info.item.kind === 'video', a.draw.w * k, a.draw.h * k);
-    azContent.style.left = ox + 'px'; azContent.style.top = oy + 'px'; azContent.style.width = a.draw.w * k + 'px'; azContent.style.height = a.draw.h * k + 'px';
-    var wl = ox - a.draw.x * k, wt = oy - a.draw.y * k, ww = zw * k, wh = zh * k;
-    azWin.style.left = wl + 'px'; azWin.style.top = wt + 'px'; azWin.style.width = ww + 'px'; azWin.style.height = wh + 'px';
-    function shade(s, l, t, w, h) { var d = stage.querySelector('.le-shade[data-s="' + s + '"]'); d.style.left = l + 'px'; d.style.top = t + 'px'; d.style.width = Math.max(0, w) + 'px'; d.style.height = Math.max(0, h) + 'px'; }
-    var wr = wl + ww, wb = wt + wh, ct = Math.max(0, wt), cb = Math.min(chei, wb);
-    shade('t', 0, 0, cwid, ct); shade('b', 0, cb, cwid, chei - cb); shade('l', 0, ct, Math.max(0, wl), cb - ct); shade('r', Math.min(cwid, wr), ct, cwid - Math.min(cwid, wr), cb - ct);
+    // The picture sits at its offset inside the window; the stage clips whatever lies outside it.
+    azContent.style.left = a.draw.x * k + 'px'; azContent.style.top = a.draw.y * k + 'px'; azContent.style.width = a.draw.w * k + 'px'; azContent.style.height = a.draw.h * k + 'px';
+    azWin.style.left = '0px'; azWin.style.top = '0px'; azWin.style.width = cwid + 'px'; azWin.style.height = chei + 'px';
+    stage.querySelectorAll('.le-shade').forEach(function (d) { d.style.display = 'none'; });
     azGuides.textContent = '';
     (st.azGuides || []).forEach(function (g) {
       var l = document.createElement('div'); l.className = 'le-guide ' + g;
-      if (g === 'x') { l.style.left = (wl + ww / 2) + 'px'; } else { l.style.top = (wt + wh / 2) + 'px'; }
+      if (g === 'x') { l.style.left = (cwid / 2) + 'px'; } else { l.style.top = (chei / 2) + 'px'; }
       azGuides.appendChild(l);
     });
     $('le-az-zoom').value = a.zoom; $('le-az-zoomn').value = M.round(a.zoom, 2);
@@ -778,6 +772,12 @@
     if (final) { commit(); render(); } else { renderAlign(); updateCrops(); }
   }
   function updateCrops() { st.zones.forEach(function (z) { var b = canvas.querySelector('.le-box[data-id="' + z.id + '"]'); if (!b || !z.align.enabled) { return; } var old = b.querySelector('.le-crop'); if (old) { old.remove(); } appendCrop(b, z); }); }
+  /** The window the manual alignment works in: the box's frame, swapped for a quarter turn (as the player lays it out). */
+  function alignFrame(z) {
+    var deg = rotOf(z), o0 = rectsFor(z);
+    if (deg !== 90 && deg !== 270) { return o0; }
+    return { info: o0.info, zp: { w: o0.zp.h, h: o0.zp.w }, r: M.alignRects(o0.info.w, o0.info.h, o0.zp.h, o0.zp.w, ensureAlign(z)) };
+  }
   /** Maps a screen vector onto the alignment stage's own axes (undoes the stage's turn). */
   function toStage(x, y) {
     var t = ((azStage._deg || 0) * Math.PI) / 180, c = Math.round(Math.cos(t) * 1e9) / 1e9, s = Math.round(Math.sin(t) * 1e9) / 1e9;
@@ -787,7 +787,7 @@
     var stage = $('le-az-stage');
     stage.addEventListener('pointerdown', function (e) {
       var z = azZone(); if (!z || readonly) { return; }
-      var o = rectsFor(z);
+      var o = alignFrame(z);
       azDrag = { x: e.clientX, y: e.clientY, draw: { x: o.r.draw.x, y: o.r.draw.y }, o: o, z: z, moved: false };
       try { stage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       stage.classList.add('grabbing'); e.preventDefault(); stage.focus();
