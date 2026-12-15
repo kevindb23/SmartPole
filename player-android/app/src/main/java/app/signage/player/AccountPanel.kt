@@ -88,7 +88,8 @@ class AccountPanel(
     private fun field(hintText: String, type: Int) = EditText(act).apply {
         hint = hintText; setHintTextColor(Color.GRAY); setTextColor(Color.WHITE); textSize = 20f; setSingleLine(true)
         inputType = if (type and InputType.TYPE_MASK_CLASS == 0) InputType.TYPE_CLASS_TEXT or type else type
-        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        // Autofill is API 26+; on Android 4.4 (API 19) this call throws NoSuchMethodError at startup.
+        if (Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_NEXT or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
         background = GradientDrawable().apply { setColor(Color.BLACK); setStroke(dp(2), Color.WHITE) }
         setPadding(dp(12), dp(10), dp(12), dp(10))

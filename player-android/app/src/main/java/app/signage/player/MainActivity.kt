@@ -29,6 +29,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -62,14 +63,21 @@ class MainActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val scope: CoroutineScope = MainScope()
+    private var lastWatchdog = 0L
     private var menuOpen = false
     private var menuAuto = false   // opened by itself because no server was set yet
     private var lastUi = Ui(Mode.SETUP)
 
     private val ticker = object : Runnable {
         override fun run() {
-            playback.tick()
-            account.tick()
+            // onResume starts this loop, so guard against it running before setUp() has initialised these.
+            guard("tick") {
+                if (::playback.isInitialized) playback.tick()
+                if (::account.isInitialized) account.tick()
+                // watchdog: keep pushing the relaunch alarm back while the player runs (see armWatchdog)
+                val now = System.currentTimeMillis()
+                if (now - lastWatchdog > 30_000L) { lastWatchdog = now; armWatchdog(this@MainActivity) }
+            }
             handler.postDelayed(this, 500)
         }
     }
@@ -145,8 +153,10 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#E6050A14"))
             setPadding(dp(40), dp(18), dp(40), dp(18))
         }
-        card.addView(text("Pair this screen", 18f, Color.parseColor("#7DD3FC")).apply { gravity = Gravity.CENTER; letterSpacing = 0.08f; isAllCaps = true })
-        codeText = text("------", 76f, Color.WHITE, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(6), 0, dp(6)); gravity = Gravity.CENTER; letterSpacing = 0.06f }
+        // View.setLetterSpacing is API 21+; calling it unguarded crashes on Android 4.4 (API 19) at startup.
+        val spacing = Build.VERSION.SDK_INT >= 21
+        card.addView(text("Pair this screen", 18f, Color.parseColor("#7DD3FC")).apply { gravity = Gravity.CENTER; if (spacing) letterSpacing = 0.08f; isAllCaps = true })
+        codeText = text("------", 76f, Color.WHITE, true).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(6), 0, dp(6)); gravity = Gravity.CENTER; if (spacing) letterSpacing = 0.06f }
         card.addView(codeText, LinearLayout.LayoutParams(-2, -2))
         card.addView(View(this).apply { setBackgroundColor(Color.parseColor("#14B8A6")) }, LinearLayout.LayoutParams(dp(72), dp(3)).apply { topMargin = dp(4); bottomMargin = dp(12) })
         card.addView(text("In the web dashboard open Devices,\npress Activate device and enter this code.", 16f, Color.WHITE).apply { gravity = Gravity.CENTER; maxLines = 3 })
@@ -329,10 +339,9 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        engine.screenshot = null
-        engine.showMessage = null
+        if (::engine.isInitialized) { engine.screenshot = null; engine.showMessage = null }
         handler.removeCallbacks(ticker)
-        playback.release()
+        if (::playback.isInitialized) playback.release()
         scope.cancel()
         super.onDestroy()
     }

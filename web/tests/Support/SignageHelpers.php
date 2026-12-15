@@ -100,10 +100,16 @@ trait SignageHelpers
         $path = $account->accountId().'/'.$uuid;
         Storage::disk('media')->put($path, $content);
 
-        return MediaFileFactory::new()->create(array_merge([
+        $attrs = array_merge([
             'uuid' => $uuid, 'account_id' => $account->accountId(), 'path' => $path,
             'size' => strlen($content), 'sha256' => hash('sha256', $content), 'duration_sec' => 10,
-        ], $attrs));
+        ], $attrs);
+        // a video is ready for players unless a test says otherwise: its player copy is the original
+        if (($attrs['kind'] ?? 'video') === 'video') {
+            $attrs += ['playback_status' => 'ready', 'playback_path' => $path, 'playback_size' => strlen($content), 'playback_sha256' => hash('sha256', $content)];
+        }
+
+        return MediaFileFactory::new()->create($attrs);
     }
 
     protected function fileTrack(Playlist $p, MediaFile $f, array $attrs = []): PlaylistTrack

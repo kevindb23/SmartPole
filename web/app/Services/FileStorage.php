@@ -100,17 +100,27 @@ class FileStorage
             'size' => filesize($full) ?: 0,
             'sha256' => hash_file('sha256', $full),
             'duration_sec' => $kind === 'image' || $kind === 'web' ? null : $this->duration($full, $ext),
+            'playback_status' => $kind === 'video' ? MediaFile::PENDING : null,
         ]);
     }
 
     public function delete(MediaFile $file): void
     {
         $this->disk()->delete($file->path);
+        if ($file->playback_path && $file->playback_path !== $file->path) {
+            $this->disk()->delete($file->playback_path);
+        }
     }
 
     public function fullPath(MediaFile $file): string
     {
         return $this->disk()->path($file->path);
+    }
+
+    /** The file players receive: the encoded copy of a ready video, otherwise the original. */
+    public function servedFullPath(MediaFile $file): string
+    {
+        return $this->disk()->path($file->servedPath());
     }
 
     /** Display name only; never used in a path. */

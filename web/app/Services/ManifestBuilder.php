@@ -210,7 +210,7 @@ class ManifestBuilder
             $usable = array_values(array_filter($e['clips'], fn ($c) => $c['file_id'] === null || $editFiles->get($c['file_id'])?->kind === 'video'));
             $clips = MediaEdits::playerClips($usable, function (int $id) use ($editFiles, &$files) {
                 $f = $editFiles->get($id);
-                if (! $f || $f->kind !== 'video') {
+                if (! $f || $f->kind !== 'video' || ! $f->usableForPlayers()) {
                     return null;
                 }
                 $files[$f->uuid] ??= $this->fileEntry($f);
@@ -250,7 +250,8 @@ class ManifestBuilder
             ];
             if ($t->source === 'file') {
                 $f = $t->file;
-                if (! $f) {
+                // a video is left out until its player copy is ready, so no screen gets the original
+                if (! $f || ! $f->usableForPlayers()) {
                     continue;
                 }
                 $row['type'] = $f->kind === 'image' ? 'picture' : $f->kind;
@@ -281,8 +282,8 @@ class ManifestBuilder
     {
         return [
             'uuid' => $f->uuid,
-            'size' => (int) $f->size,
-            'sha256' => $f->sha256,
+            'size' => $f->servedSize(),
+            'sha256' => $f->servedSha256(),
             'url' => url('/api/device/media/'.$f->uuid),
         ];
     }

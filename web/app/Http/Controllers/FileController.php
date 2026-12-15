@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Folder;
 use App\Models\MediaFile;
 use App\Models\PlaylistTrack;
+use App\Jobs\EncodeVideo;
 use App\Models\User;
 use App\Services\BroadcastDispatcher;
 use App\Services\FileStorage;
@@ -38,12 +39,14 @@ class FileController extends Controller
         }
         $files = $files->get();
         $this->attachDeviceCounts($files);
+        $encoding = $files->contains(fn ($f) => in_array($f->playback_status, [MediaFile::PENDING, MediaFile::PROCESSING], true));
 
         return view('files.index', [
             'folder' => $folder,
             'breadcrumbs' => $this->breadcrumbs($folder),
             'folders' => $folders->get(),
             'files' => $files,
+            'encoding' => $encoding,
             'q' => $q,
             'usage' => ['used' => $this->used($account), 'quota' => $this->quota($request->user())],
             'allowed' => config('signage.allowed_extensions'),
@@ -105,6 +108,9 @@ class FileController extends Controller
         });
         if (! $record) {
             return $fail('file', 'Not enough storage space left in your quota.');
+        }
+        if ($record->kind === 'video') {
+            EncodeVideo::dispatch($record->id);
         }
 
         return response()->json($record->only(['id', 'uuid', 'name', 'kind', 'mime', 'size', 'duration_sec', 'folder_id']), 201);
@@ -221,6 +227,22 @@ class FileController extends Controller
 
             return (bool) array_intersect($found, $want);
         })->values();
+    }
+
+    /** Queue the player copy of a video again (after a failure, or for a video uploaded before encoding existed). */
+    public function encode(Request $request, int $file)
+    {
+        $file = MediaFile::where('account_id', $request->user()->accountId())->findOrFail($file);
+        if ($file->kind !== 'video') {
+            return back()->with('error', 'Only videos are encoded.');
+        }
+        if ($file->playback_status === MediaFile::READY) {
+            return back()->with('status', $file->name.' is already ready for players.');
+        }
+        $file->forceFill(['playback_status' => MediaFile::PENDING, 'playback_error' => null])->save();
+        EncodeVideo::dispatch($file->id);
+
+        return back()->with('status', 'Encoding queued for '.$file->name.'.');
     }
 
     public function download(Request $request, int $file)

@@ -83,6 +83,7 @@ Route::middleware(['auth', 'active', 'verified.signage'])->group(function () {
     Route::put('/files/folders/{folder}', [FileController::class, 'updateFolder'])->middleware('perm:files.manage')->name('files.folders.update');
     Route::put('/files/{file}', [FileController::class, 'update'])->middleware('perm:files.manage')->name('files.update'); // rename / move
     Route::delete('/files', [FileController::class, 'destroyMany'])->middleware('perm:files.manage')->name('files.destroy-many'); // ids[], folder_ids[]
+    Route::post('/files/{file}/encode', [FileController::class, 'encode'])->middleware('perm:files.manage')->name('files.encode');
     Route::get('/files/{file}/download', [FileController::class, 'download'])->name('files.download');
     Route::get('/files/{file}/preview', [FileController::class, 'preview'])->name('files.preview'); // inline, for thumbnails
 

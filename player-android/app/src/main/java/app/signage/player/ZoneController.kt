@@ -15,13 +15,17 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.PlaybackParameters
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
+import com.google.android.exoplayer2.DefaultRenderersFactory
+import com.google.android.exoplayer2.analytics.AnalyticsListener
+import com.google.android.exoplayer2.mediacodec.MediaCodecSelector
+import com.google.android.exoplayer2.mediacodec.MediaCodecUtil
+import com.google.android.exoplayer2.MediaItem
+import com.google.android.exoplayer2.PlaybackException
+import com.google.android.exoplayer2.PlaybackParameters
+import com.google.android.exoplayer2.Player
+import com.google.android.exoplayer2.ExoPlayer
+import com.google.android.exoplayer2.ui.AspectRatioFrameLayout
+import com.google.android.exoplayer2.ui.PlayerView
 import java.io.ByteArrayInputStream
 import java.io.File
 
@@ -37,7 +41,34 @@ class ZoneController(
 ) {
     val view = FrameLayout(ctx).apply { setBackgroundColor(Color.BLACK); clipChildren = true }
 
-    private val exo: ExoPlayer = ExoPlayer.Builder(ctx).build()
+    /** Renderers for the players: decoder fallback on, software decoders first after a decoder failure. */
+    private fun renderers(): DefaultRenderersFactory {
+        val f = DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)
+        if (Poison.preferSoftware()) f.setMediaCodecSelector(SOFTWARE_FIRST)
+        return f
+    }
+
+    companion object {
+        /** Software decoders first; the device's own decoders stay in the list as fallback. */
+        val SOFTWARE_FIRST = MediaCodecSelector { mime, secure, tunnel ->
+            val all = MediaCodecUtil.getDecoderInfos(mime, secure, tunnel)
+            val sw = all.filter { it.name.startsWith("OMX.google.") || it.name.startsWith("c2.android.") }
+            sw + all.filter { it !in sw }
+        }
+    }
+
+    // Decoder fallback: if the device's hardware decoder fails to start, ExoPlayer tries the next decoder for the format.
+    private val exo: ExoPlayer = ExoPlayer.Builder(ctx, renderers()).build().apply {
+        addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                Dbg.log("zone ${zone.index}: video decoder $decoderName")
+            }
+
+            override fun onVideoCodecError(eventTime: AnalyticsListener.EventTime, videoCodecError: Exception) {
+                Dbg.log("zone ${zone.index}: video codec error: ${videoCodecError.message}")
+            }
+        })
+    }
     private val playerView = (android.view.LayoutInflater.from(ctx).inflate(R.layout.zone_player_view, null) as PlayerView).apply {
         useController = false
         resizeMode = if (zone.align != null) AspectRatioFrameLayout.RESIZE_MODE_FILL else when (zone.fit) { "cover" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT }
@@ -52,7 +83,11 @@ class ZoneController(
     private var contentH = 0f
     private val overlay = FrameLayout(ctx).apply { visibility = View.GONE }
     /** Box audio track (custom layouts), its own player. Null when the box has none. */
-    private val audioExo: ExoPlayer? = zone.audio?.let { ExoPlayer.Builder(ctx).build() }
+    private val audioExo: ExoPlayer? = zone.audio?.let { ExoPlayer.Builder(ctx, DefaultRenderersFactory(ctx).setEnableDecoderFallback(true)).build() }
+    /** Consecutive failed items. After three, the zone waits 30 s before trying again, so errors never spin. */
+    private var errorStreak = 0
+    /** Set once the video track of the playing item has been checked (3 s after it starts). */
+    private var videoChecked = false
     private var audioStartAt = 0L
     private var audioStarted = false
     /** Clamped clips of the playing item; empty when the item plays as one file. */
@@ -62,6 +97,17 @@ class ZoneController(
             val t = playing ?: return
             applyVolume()
             if (t.type == "video") playerView.alpha = fadeOf(t)
+            if (t.type == "video" && !videoChecked && exo.playbackState == Player.STATE_READY && System.currentTimeMillis() - startedAt > 3000) {
+                videoChecked = true
+                val vf = exo.videoFormat
+                if (vf == null) {
+                    // the sound plays but the device has no decoder for this picture: never show audio-only video
+                    Dbg.log("zone ${zone.index}: VIDEO UNSUPPORTED, audio only: '${t.name}', skipping")
+                    endsAt = System.currentTimeMillis() + 1000
+                } else {
+                    Dbg.log("zone ${zone.index}: video ok '${t.name}': ${vf.sampleMimeType} ${vf.codecs} ${vf.width}x${vf.height} ${vf.frameRate} fps")
+                }
+            }
             view.postDelayed(this, 100)
         }
     }
@@ -92,22 +138,38 @@ class ZoneController(
         view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob -> if (r - l != orr - ol || b - t != ob - ot) placeMedia() }
         view.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         exo.addListener(object : Player.Listener {
-            override fun onVideoSizeChanged(size: androidx.media3.common.VideoSize) {
-                if (size.width > 0 && size.height > 0) {
-                    contentW = size.width * size.pixelWidthHeightRatio; contentH = size.height.toFloat()
-                    placeMedia()
+            override fun onVideoSizeChanged(size: com.google.android.exoplayer2.video.VideoSize) {
+                guard("videoSize") {
+                    if (size.width > 0 && size.height > 0) {
+                        contentW = size.width * size.pixelWidthHeightRatio; contentH = size.height.toFloat()
+                        placeMedia()
+                    }
                 }
             }
 
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { applySpeed() }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { guard("mediaItemTransition") { applySpeed() } }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED && playing != null) onEnded()
+                guard("playbackState") {
+                    if (state == Player.STATE_READY) { errorStreak = 0; Poison.markReady(zone.index) }
+                    if (state == Player.STATE_ENDED && playing != null) onEnded()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                Dbg.log("playback error on '${playing?.name}': ${error.errorCodeName}")
-                endsAt = System.currentTimeMillis()    // skip to the next item on the next tick
+                guard("playerError") {
+                    errorStreak++
+                    Poison.markReady(zone.index)   // an error is not a crash: do not keep the start marker
+                    // a decoder that cannot start or decode: prefer software decoders for a while
+                    if (error.errorCodeName.contains("DECOD")) Poison.markDecoderFailure()
+                    val t = playing
+                    val cause = error.cause?.message ?: error.message
+                    Dbg.log("playback error on '${t?.name}' (${t?.type}, ${t?.uuid}): ${error.errorCodeName}: $cause")
+                    // skip to the next item after 1 s; after three failures in a row, wait 30 s before going on
+                    val pause = if (errorStreak >= 3) 30_000L else 1_000L
+                    endsAt = System.currentTimeMillis() + pause
+                    if (errorStreak >= 3) Dbg.log("zone ${zone.index}: ${errorStreak} failures in a row, waiting 30 s")
+                }
             }
         })
     }
@@ -194,6 +256,7 @@ class ZoneController(
         if (!Sched.within(t.dateFrom, t.dateTo, t.timeFrom, t.timeTo, t.weekdays, tz)) return false
         if (t.source == "file" && file(t) == null) return false
         if (t.source == "url" && t.url == null) return false
+        if (Poison.isBad(t.uuid)) return false   // this item killed the app while starting: skipped for a while
         return true
     }
 
@@ -313,6 +376,16 @@ class ZoneController(
                 }
                 return null
             }
+
+            // Android 4.4 (API 19) WebView only calls this older overload.
+            @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+            override fun shouldInterceptRequest(v: WebView, url: String?): WebResourceResponse? {
+                val u = Uri.parse(url ?: return null)
+                if (u.scheme == "file" && u.path?.startsWith(root) != true) {
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return null
+            }
         }
         view.addView(wv, FrameLayout.LayoutParams(-1, -1))
         webView = wv
@@ -322,6 +395,16 @@ class ZoneController(
     private fun skip() { endsAt = System.currentTimeMillis() + 1 }
 
     private fun render(t: Track, offset: Long) {
+        try {
+            renderInner(t, offset)
+        } catch (e: Throwable) {
+            // any failure while starting an item ends in skip-to-next, never in a process exit
+            Dbg.log("render '${t.name}' failed: ${e.javaClass.simpleName}: ${e.message}")
+            skip()
+        }
+    }
+
+    private fun renderInner(t: Track, offset: Long) {
         val now = System.currentTimeMillis()
         stopRender()
         Dbg.log("zone ${zone.index}: playing '${t.name}' (${t.type}), zone ${view.width}x${view.height}")
@@ -352,6 +435,9 @@ class ZoneController(
                         if (offset > 0) exo.seekTo(offset)
                     }
                     applySpeed()
+                    // marker: if the process dies while this item starts, the next start skips it (see Poison)
+                    Poison.markStart(zone.index, t.uuid)
+                    videoChecked = false
                     exo.prepare()
                     exo.playWhenReady = true
                     view.removeCallbacks(fadeLoop); view.post(fadeLoop)
@@ -442,7 +528,12 @@ class ZoneController(
         }
         var s = 1
         while (o.outWidth / (s * 2) >= w.coerceAtLeast(1) && o.outHeight / (s * 2) >= h.coerceAtLeast(1)) s *= 2
-        return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
+        return try {
+            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = s })
+        } catch (e: OutOfMemoryError) {
+            Dbg.log("picture too large for memory: ${f.name}")
+            null
+        }
     }
 
     fun release() {

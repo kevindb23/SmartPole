@@ -166,3 +166,15 @@
   });
   refresh();
 })();
+
+// While a video is being encoded for players, refresh the list every 15 seconds so its status changes show.
+// Not while a dialog is open, because a reload would cancel an upload in progress.
+(function () {
+  'use strict';
+  if (!document.querySelector('[data-reload-while-encoding]')) { return; }
+  function tick() {
+    if (document.querySelector('dialog[open]')) { setTimeout(tick, 5000); return; }
+    window.location.reload();
+  }
+  setTimeout(tick, 15000);
+})();

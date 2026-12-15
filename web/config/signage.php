@@ -63,6 +63,11 @@ return [
     'update_repo' => env('SIGNAGE_UPDATE_REPO', 'kevindb23/SmartPole'),
     'update_token' => env('SIGNAGE_UPDATE_TOKEN'),
 
+    // FFmpeg encodes uploaded videos into the safe player profile. Set the full path when ffmpeg is not on the PATH
+    // (ffprobe is looked for beside it). Windows example: C:\ffmpeg\bin\ffmpeg.exe
+    'ffmpeg' => env('SIGNAGE_FFMPEG', 'ffmpeg'),
+    'ffprobe' => env('SIGNAGE_FFPROBE'),
+
     // Optional path to a CA bundle (cacert.pem) for hosts where PHP has none configured.
     'ca_bundle' => env('SIGNAGE_CA_BUNDLE'),
 

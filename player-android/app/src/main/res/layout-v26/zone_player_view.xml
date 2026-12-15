@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TextureView on API 26+: the Remote page snapshot (PixelCopy) can read video drawn to a TextureView.
+     Below API 26 the layout in res/layout uses SurfaceView, which is more reliable on TV boxes. -->
+<com.google.android.exoplayer2.ui.PlayerView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:surface_type="texture_view" />

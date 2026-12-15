@@ -137,7 +137,7 @@ class DeviceApiController extends Controller
             abort(404);
         }
         $file = MediaFile::where('uuid', $uuid)->where('account_id', $device->account_id)->first();
-        $path = $file ? $this->storage->fullPath($file) : null;
+        $path = $file ? $this->storage->servedFullPath($file) : null;
         abort_unless($path && is_file($path), 404);
 
         // Symfony answers an open-ended range starting at/after EOF ("bytes=N-", N >= size) with a full 200.
@@ -155,7 +155,7 @@ class DeviceApiController extends Controller
             'Cache-Control' => 'private, no-store',
             'Accept-Ranges' => 'bytes',
         ]);
-        $response->setEtag($file->sha256);
+        $response->setEtag($file->servedSha256());
         $response->setAutoLastModified();
         $response->headers->set('Cache-Control', 'private, no-store');
 

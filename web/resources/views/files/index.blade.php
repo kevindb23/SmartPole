@@ -24,7 +24,7 @@
   </div>
 </div>
 
-<section class="panel flush">
+<section class="panel flush" @if($encoding) data-reload-while-encoding @endif>
   <div class="toolbar">
     @if($manage)
       <button type="button" class="btn" data-open="dlg-upload"><x-icon name="upload"/>Upload files</button>
@@ -52,7 +52,7 @@
   <div class="table-wrap"><table data-bulk-table>
     <thead><tr>
       @if($manage)<th class="check-col"><input type="checkbox" data-select-all aria-label="Select all"></th>@endif
-      <th>Name</th><th>Type</th><th class="num">Size</th><th class="num">Length</th><th class="num">In playlists</th><th class="num">Devices</th><th></th></tr></thead>
+      <th>Name</th><th>Type</th><th>Player copy</th><th class="num">Size</th><th class="num">Length</th><th class="num">In playlists</th><th class="num">Devices</th><th></th></tr></thead>
     <tbody>
     @foreach($folders as $f)
       <tr>
@@ -69,12 +69,34 @@
           @if($file->kind === 'image')<img class="thumb" src="{{ route('files.preview', $file) }}" alt="" loading="lazy">@else<span class="thumb ph">{{ $file->extension }}</span>@endif
           <span>{{ $file->name }}</span></div></td>
         <td>{{ ucfirst($file->kind) }}</td>
+        <td>
+          @if($file->kind === 'video')
+            @switch($file->playback_status)
+              @case('ready')
+                <x-badge status="successful" label="Ready" title="Encoded for players: MP4, H.264 Baseline or Main, up to 1920 x 1080, 30 fps, AAC audio. Screens receive this copy."/>
+                @break
+              @case('failed')
+                <x-badge status="failed" label="Failed" title="{{ $file->playback_error ?: 'Encoding failed. The original is kept.' }}"/>
+                @break
+              @case('processing')
+                <x-badge status="pending" label="Encoding" title="Encoding for players in the background. Screens get the file when it is ready."/>
+                @break
+              @default
+                <x-badge status="pending" label="Waiting" title="Queued for encoding. This needs the queue worker to be running (see the README)."/>
+            @endswitch
+          @else
+            <span class="muted">Not needed</span>
+          @endif
+        </td>
         <td class="num">{{ $fs($file->size) }}</td>
         <td class="num">{{ $dur($file->duration_sec) }}</td>
         <td class="num">{{ $file->playlists_used }}</td>
         <td class="num">{{ $file->devices_count }}</td>
         <td class="actions-col">
           <a class="btn secondary small" href="{{ route('files.download', $file) }}"><x-icon name="download"/>Download</a>
+          @if($manage && $file->kind === 'video' && in_array($file->playback_status, [\App\Models\MediaFile::PENDING, \App\Models\MediaFile::FAILED], true))
+            <form method="POST" action="{{ route('files.encode', $file) }}" style="display:inline;margin:0">@csrf<button type="submit" class="btn secondary small"><x-icon name="refresh"/>Encode</button></form>
+          @endif
           @if($manage)<button type="button" class="btn secondary small" data-rename data-kind="file" data-action="{{ route('files.update', $file) }}" data-name="{{ $file->name }}" data-folder="{{ $file->folder_id }}"><x-icon name="pencil"/>Rename or move</button>@endif
         </td>
       </tr>

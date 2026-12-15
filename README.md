@@ -31,6 +31,7 @@ This README is the complete installation guide for the web app on Linux. For a q
 10. [HTTPS with Certbot](#10-https-with-certbot)
 11. [Firewall](#11-firewall)
 12. [Smoke test](#12-smoke-test)
+    - [12a. Video encoding: FFmpeg and the queue worker](#12a-video-encoding-ffmpeg-and-the-queue-worker)
 13. [Updating](#13-updating)
 14. [Connect the Android player](#14-connect-the-android-player)
 15. [Troubleshooting](#15-troubleshooting)
@@ -47,12 +48,12 @@ Replace `YOUR_DOMAIN` with your host name and `CHANGE_ME_STRONG_PASSWORD` with a
 
 - Laravel 13 on PHP 8.3 or newer (`composer.json` requires `^8.3`).
 - **No Node.js or npm is needed.** The pages are plain Blade views with CSS and JavaScript already in `web/public/`. There is no Vite build to run.
-- **No queue worker and no cron job are needed.** Nothing in the app dispatches queued jobs or scheduled tasks. `QUEUE_CONNECTION=database` is only a default in `.env.example`; leave it, no worker is required.
+- **One background job needs a queue worker: video encoding.** Every uploaded video is re-encoded for the screens in a queued job. Run the worker from cron as described in [section 12a](#12a-video-encoding-ffmpeg-and-the-queue-worker). Without it, videos stay Waiting and never reach a screen. The jobs live in the database (`QUEUE_CONNECTION=database`, the default in `.env.example`).
 - Sign-up needs working outbound email (verification code and link), see [section 17](#17-email-setup-and-verification). Accounts, roles and limits are explained in [section 18](#18-users-roles-and-account-types).
 - Sessions and cache use the database (`SESSION_DRIVER=database`, `CACHE_STORE=database`), so the migrations must be run.
 - Uploaded media is stored on the local disk under `web/storage/app/private/media/<account id>/<uuid>`. Back up `web/storage/app/` together with the database. Screenshots and logs requested from devices go to `web/storage/app/private/device-files/`. There is no public disk and no `storage:link` is needed.
 - Upload limit in the app: 2 GB per file (`web/config/signage.php`, `max_upload_kb`). The web server and PHP limits must be raised to match, see [section 7](#7-php-settings-for-large-uploads) and the web server sections.
-- Allowed upload types: mp4, avi, mp3, wav, jpg, jpeg, png, gif and zip (a zip must contain `index.html` at its root).
+- Allowed upload types: mp4, avi, mp3, wav, jpg, jpeg, png, gif and zip (a zip must contain `index.html` at its root). Videos are also encoded to a player profile, see [section 12a](#12a-video-encoding-ffmpeg-and-the-queue-worker).
 
 ### Requirements
 
@@ -695,6 +696,67 @@ Remember the first registered account is the administrator: the demo account is 
 
 ---
 
+## 12a. Video encoding: FFmpeg and the queue worker
+
+Every uploaded video is re-encoded in the background, so that it plays on every screen, including old Android 4.4 TV boxes. The player copy is:
+
+- MP4 container, H.264 video in the Baseline profile, level 4.0 or lower, 8-bit `yuv420p`
+- at most 1920 x 1080 in either orientation, and at most 30 frames per second
+- AAC audio (stereo), with the index at the start of the file (faststart)
+
+A video that already has this profile is not encoded again. The original file is always kept. Screens only ever receive the player copy, and only once it is ready. Until then the video is left out of the playlists on the screens.
+
+On the Files page, each video shows **Waiting**, **Encoding**, **Ready** or **Failed**. Hover over Failed to read the reason. **Encode** queues the video again.
+
+The player copy takes extra disk space. The storage quota counts the original files only.
+
+### Install FFmpeg
+
+Ubuntu and Debian:
+
+```bash
+sudo apt install -y ffmpeg
+ffmpeg -version | head -1
+```
+
+Windows: install a build with `winget install Gyan.FFmpeg` (or download one from https://www.gyan.dev/ffmpeg/builds/). Either keep it on the PATH, or set its full path in `web\.env`, for example:
+
+```
+SIGNAGE_FFMPEG=C:\ffmpeg\bin\ffmpeg.exe
+```
+
+`ffprobe` must be in the same folder. Set `SIGNAGE_FFPROBE` only if it is not. If FFmpeg is missing, each video shows Failed with the message "FFmpeg was not found", and the original file is kept. Nothing else stops working.
+
+### Run the queue worker
+
+Ubuntu server: as the user that owns and runs the app (section 6), add a cron job. Replace the path with the folder that holds `artisan`:
+
+```bash
+sudo crontab -u www-data -e
+```
+
+```
+* * * * * cd /var/www/signage && flock -n /tmp/signage-queue.lock php artisan queue:work --stop-when-empty --timeout=7200 >> /dev/null 2>&1
+```
+
+Every minute the worker encodes what is waiting and exits. `flock` stops two workers from running at once. Long videos can take a while; the timeout allows up to two hours per video.
+
+Windows (development): keep a terminal open next to `php artisan serve`, in the `web` folder:
+
+```powershell
+php artisan queue:work --timeout=7200
+```
+
+### After an update
+
+Videos uploaded before this version are marked Waiting. Queue them once, as the app user, with the worker running:
+
+```bash
+cd /var/www/signage && php artisan signage:encode-pending
+```
+
+Until those videos are encoded they are not sent to the screens. On a busy screen, run the command and wait for the Files page to show Ready before you rely on those videos.
+
 ## 13. Updating
 
 Administrators can also update from the web page, see [section 19](#19-system-update-module) (`php artisan signage:update`).
@@ -776,7 +838,7 @@ Checked on a development machine (Windows, PHP 8.3.37, Composer 2.9.5, SQLite):
 - `composer validate` and `composer check-platform-reqs` (the PHP extension list in section 1 comes from this, plus `zip`, `fileinfo` and `pdo_*` which the app code uses).
 - `php artisan about`, and the application test suite (`php artisan test`) on SQLite.
 - That `TRUSTED_PROXIES` in `.env` is ignored and only a real environment variable works (section 10): tested by sending an `X-Forwarded-For` request through the kernel in all three setups.
-- That the app has no queued jobs or scheduled tasks, and does not use the public disk (so no queue worker, cron job or `storage:link`).
+- That the app's only queued job is video encoding (section 12a), and that it does not use the public disk (so no `storage:link`).
 - The Android player's server prompt, cleartext setting and redirect behaviour (read from `player-android/`).
 - The migrations were read for MySQL and MariaDB compatibility (standard column types, `utf8mb4` safe key lengths, JSON columns, foreign keys), but were **not run** against MySQL or MariaDB.
 
