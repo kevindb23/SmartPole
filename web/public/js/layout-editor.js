@@ -525,7 +525,8 @@
   ['pv-size', 'pv-w', 'pv-h'].forEach(function (id) { $(id).addEventListener('change', function () { if (id !== 'pv-size') { $('pv-size').value = 'custom'; } drawPreview(); }); });
 
   /* ---------- manual alignment: the box is a window onto the content; drag the content to choose what shows ---------- */
-  var mediaSize = {}, azDrag = null;
+  // mediaProbe keeps each size probe referenced until it answers, so the browser cannot drop it mid-load.
+  var mediaSize = {}, mediaProbe = {}, azDrag = null;
   function azZone() {
     if (st.mode !== 'custom') { return null; }
     var z = selZones()[0];
@@ -574,8 +575,17 @@
       if (m === undefined) {
         mediaSize[it.src] = null;
         if (it.kind === 'image') { var im = new Image(); im.onload = function () { mediaSize[it.src] = { w: im.naturalWidth, h: im.naturalHeight }; render(); }; im.onerror = function () { srcErr[it.src] = 'the image could not be loaded'; render(); }; im.src = it.src; }
-        else { var v = document.createElement('video'); v.preload = 'metadata'; v.muted = true; v.onloadedmetadata = function () { mediaSize[it.src] = { w: v.videoWidth, h: v.videoHeight }; render(); }; v.onerror = function () { srcErr[it.src] = 'this browser cannot decode the video (codec or format)'; render(); }; v.src = it.src; }
+        else { var v = document.createElement('video'); mediaProbe[it.src] = v; v.preload = 'metadata'; v.muted = true; v.onloadedmetadata = function () { delete mediaProbe[it.src]; if (!mediaSize[it.src]) { mediaSize[it.src] = { w: v.videoWidth, h: v.videoHeight }; render(); } }; v.onerror = function () { delete mediaProbe[it.src]; if (!mediaSize[it.src]) { srcErr[it.src] = 'this browser cannot decode the video (codec or format)'; render(); } }; v.src = it.src; }
       } else if (m && m.w > 0 && m.h > 0) { return { w: m.w, h: m.h, item: it }; }
+      // A video whose size is not known yet: show it anyway, so the alignment panel's own video starts loading;
+      // whichever video answers first gives the size. The panel never waits on the hidden size probe alone.
+      if (it.kind === 'video' && mediaSize[it.src] === null) {
+        if (azVideo && azVideo.getAttribute('data-src') === it.src && azVideo.videoWidth > 0) {
+          mediaSize[it.src] = { w: azVideo.videoWidth, h: azVideo.videoHeight };
+          return { w: azVideo.videoWidth, h: azVideo.videoHeight, item: it };
+        }
+        return { w: st.refW, h: st.refH, item: it, pending: true };
+      }
     }
     return { w: st.refW, h: st.refH, item: null, placeholder: true, reason: reason };
   }
@@ -651,6 +661,11 @@
     var ins = $('le-az-on'); if (ins) { ins.checked = on; ins.disabled = readonly || !custom || !z; }
   }
   var azVideo = $('le-az-video'), azImg = $('le-az-img'), azSample = $('le-az-sample'), azContent = $('le-az-content'), azWin = $('le-az-win'), azGuides = $('le-az-guides'), azStage = $('le-az-stage');
+  // The panel's video knows its size as soon as its metadata loads: use it if the size probe has not answered.
+  azVideo.addEventListener('loadedmetadata', function () {
+    var s = azVideo.getAttribute('data-src');
+    if (s && !mediaSize[s] && azVideo.videoWidth > 0) { mediaSize[s] = { w: azVideo.videoWidth, h: azVideo.videoHeight }; render(); }
+  });
   // A turned preview video is painted onto a canvas inside the turned stage (the video itself stays invisible).
   var azCv = null;
   function azPaintNow() {
